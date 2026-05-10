@@ -1,0 +1,250 @@
+(def induct (import "../build/induct.rdt.so"))
+
+(def base00 0xFF212121)
+(def base01 0xFF303030)
+(def base02 0xFF353535)
+(def base03 0xFF4A4A4A)
+(def base04 0xFFB2CCD6)
+(def base05 0xFFEEFFFF)
+(def base06 0xFFEEFFFF)
+(def base07 0xFFFFFFFF)
+(def base08 0xFFF07178)
+(def base09 0xFFF78C6C)
+(def base0A 0xFFFFCB6B)
+(def base0B 0xFFC3E88D)
+(def base0C 0xFF89DDFF)
+(def base0D 0xFF82AAFF)
+(def base0E 0xFFC792EA)
+(def base0F 0xFFFF5370)
+
+(def error base08)
+(def warning base09)
+(def success base0B)
+(def info base0C)
+
+(def red base08)
+(def bright-red base08)
+
+(def yellow base09)
+(def bright-yellow base09)
+
+(def cyan base0C)
+(def bright-cyan base0C)
+
+(def green base0B)
+(def bright-green base0B)
+
+(def blue base0D)
+(def bright-blue base0D)
+
+(def magenta base0E)
+(def bright-magenta base0E)
+
+(def alpha-transparent 0x00)
+(def alpha-subtle 0x40)
+(def alpha-semi-transparent 0x80)
+(def alpha-translucent 0xD0)
+(def alpha-opaque 0xFF)
+
+(def button-active-color     base01)
+(def button-hover-color      base03)
+(def button-background-color base02)
+(def button-text-color       base05)
+
+(def button-padding-x    8)
+(def button-padding-y    4)
+(def button-radius       12)
+(def button-border-width 1)
+(def button-border-color base03)
+
+(def expand-common-props (lambda (props) (list
+    ("id"           props.id)
+    
+    // Used for overlay parents
+    ("left"         props.left)
+    ("top"          props.top)
+    ("right"        props.right)
+    ("bottom"       props.bottom)
+
+    // Used for box parents
+    ("min-width"    props.min-width)
+    ("min-height"   props.min-height)
+    ("max-width"    props.max-width)
+    ("max-height"   props.max-height)
+    ("flex"         props.flex)
+    ("grow"         props.grow)
+    ("shrink"       props.shrink)
+    ("basis"        props.basis)
+    ("align-self"   props.align-self)
+    
+    ("padding"      props.padding)
+    ("margin"       props.margin)
+
+    ("hidden"       props.hidden)
+    ("disabled"     props.disabled)
+    ("cursor"       props.cursor)
+    ("tooltip"      props.tooltip)
+    ("focusable"    props.focusable)
+    ("selectable"   props.selectable)
+
+    ("on-click"     props.on-click)
+    ("on-press"     props.on-press)
+    ("on-release"   props.on-release)
+    ("on-hover-in"  props.on-hover-in)
+    ("on-hover-out" props.on-hover-out)
+    ("on-focus-in"  props.on-focus-in)
+    ("on-focus-out" props.on-focus-out)
+    ("on-select"    props.on-select)
+    ("on-deselect"  props.on-deselect)
+    ("on-scroll"    props.on-scroll)
+    ("on-submit"    props.on-submit)
+    
+    ("children"     props.children)
+)))
+
+(def expand-box-props (lambda (props) (list
+    ("box-background"   props.box-background)
+    ("box-radius"       props.box-radius)
+    ("box-border-width" props.box-border-width)
+    ("box-border-color" props.box-border-color)
+
+    ("box-direction"    props.box-direction)
+    ("box-justify"      props.box-justify)
+    ("box-align"        props.box-align)
+    ("box-wrap"         props.box-wrap)
+    ("box-gap"          props.box-gap)
+)))
+
+(def expand-text-props (lambda (props) (list
+    ("text-content"       props.text-content)
+    ("text-color"         props.text-color)
+    ("text-font"          props.text-font)
+    ("text-size"          props.text-size)
+    ("text-weight"        props.text-weight)
+    ("text-italic"        props.text-italic)
+    ("text-underline"     props.text-underline)
+    ("text-strikethrough" props.text-strikethrough)
+    ("text-align"         props.text-align)
+    ("text-line-height"   props.text-line-height)
+    ("text-wrap"          props.text-wrap)
+    ("text-overflow"      props.text-overflow)
+)))
+
+(def expand-image-props (lambda (props) (list
+    ("image-content" props.image-content)
+    ("image-fit"     props.image-fit)
+    ("image-tint"    props.image-tint)
+    ("image-anchor"  props.image-anchor)
+)))
+
+(def expand-canvas-props (lambda (props) (list
+    // This will need more stuff
+    ("canvas-draw" props.canvas-draw)
+)))
+
+(def expand-scroll-props (lambda (props) (list
+    ("scroll-direction"   props.scroll-direction)
+    ("scroll-bar-visible" props.scroll-bar-visible)
+    ("scroll-child"       props.scroll-child)
+)))
+
+(def expand-input-props (lambda (props) (list
+    // Fill this in eventually
+)))
+
+(def expand-overlay-props (lambda (props) (list
+    // Nothing
+)))
+
+(def hstack (lambda (*props)
+    (def style (list
+        ("type"          "box")
+        ("box-direction" "row")
+    ))
+    (merge style props)
+))
+
+(def vstack (lambda (*props)
+    (def style (list
+        ("type"          "box")
+        ("box-direction" "column")
+    ))
+    (merge style props)
+))
+
+(def button (lambda (*props)
+    (def style (list
+        ("type"    "box")
+
+        ("box-background" (lambda (state)
+            (cond
+                ({state.ui.active-id == props.id} button-active-color)
+                ({state.ui.hover-id  == props.id} button-hover-color)
+                (true button-background-color)
+            )
+        ))
+        ("box-radius"       button-radius)
+        ("box-border-width" button-border-width)
+        ("box-border-color" button-border-color)
+        ("box-align"        "center")
+        ("box-justify"      "center")
+
+        ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
+
+        ("children" 
+            (list
+                ("type"         "text")
+                ("text-content" props.label)
+                ("text-color"   button-text-color)
+            )
+        )
+    ))
+    (merge style props)
+))
+
+(merge induct (
+    ("base00" base00)
+    ("base01" base01)
+    ("base02" base02)
+    ("base03" base03)
+    ("base04" base04)
+    ("base05" base05)
+    ("base06" base06)
+    ("base07" base07)
+    ("base08" base08)
+    ("base09" base09)
+    ("base0A" base0A)
+    ("base0B" base0B)
+    ("base0C" base0C)
+    ("base0D" base0D)
+    ("base0E" base0E)
+    ("base0F" base0F)
+    
+    ("error" error)
+    ("warning" warning)
+    ("success" success)
+    ("info" info)
+    
+    ("red" red)
+    ("bright-red" bright-red)
+    ("yellow" yellow)
+    ("bright-yellow" bright-yellow)
+    ("cyan" cyan)
+    ("bright-cyan" bright-cyan)
+    ("green" green)
+    ("bright-green" bright-green)
+    ("blue" blue)
+    ("bright-blue" bright-blue)
+    ("magenta" magenta)
+    ("bright-magenta" bright-magenta)
+
+    ("alpha-transparent" alpha-transparent)
+    ("alpha-subtle" alpha-subtle)
+    ("alpha-semi-transparent" alpha-semi-transparent)
+    ("alpha-translucent" alpha-translucent)
+    ("alpha-opaque" alpha-opaque)
+
+    ("hstack" hstack)
+    ("vstack" vstack)
+    ("button" button)
+))

@@ -1,0 +1,45 @@
+(def induct (import "../style/induct.rdt"))
+
+(def config (
+    ("surface"  "window")
+    ("renderer" "software")
+    ("title"    "Counter")
+    ("width"    400)
+    ("height"   300)
+))
+
+(def state (
+    ("counter" 0)
+    ("step"    1)
+))
+
+(def view (lambda (state) (induct.vstack
+    ("children" (
+        (induct.text
+            ("text-content" (concat "Count: " state.counter))
+            ("text-size"    24)
+            ("text-color"   induct.base05)
+        )
+        (induct.hstack
+            ("box-gap"  8)
+            ("children" (
+                (induct.button
+                    ("id"       "dec-btn")
+                    ("label"    "-")
+                    ("on-click" (lambda (state)
+                        (update-in state "counter" {state.counter - state.step})
+                    ))
+                )
+                (induct.button
+                    ("id"       "inc-btn")
+                    ("label"    "+")
+                    ("on-click" (lambda (state)
+                        (update-in state "counter" {state.counter + state.step})
+                    ))
+                )
+            ))
+        )
+    ))
+)))
+
+(induct.app config state view)
