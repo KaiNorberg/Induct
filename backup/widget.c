@@ -1,0 +1,55 @@
+#include <induct/widget.h>
+
+reduct_schema_id_t induct_widget_register_schema(reduct_t* reduct)
+{
+    static reduct_schema_t schema[] = {
+        REDUCT_SCHEMA_FIELD("id", induct_widget_raw_t, id, HANDLE),
+        REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, HANDLE),
+        REDUCT_SCHEMA_FIELD("min-width", induct_widget_raw_t, minWidth, INT),
+        REDUCT_SCHEMA_FIELD("max-width", induct_widget_raw_t, minHeight, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("width", induct_widget_raw_t, width, INT),
+        REDUCT_SCHEMA_FIELD("min-height", induct_widget_raw_t, maxWidth, INT),
+        REDUCT_SCHEMA_FIELD("max-height", induct_widget_raw_t, maxHeight, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("height", induct_widget_raw_t, height, INT),
+        REDUCT_SCHEMA_FIELD("align-content", induct_widget_raw_t, alignContent, STRING),
+        REDUCT_SCHEMA_FIELD("align-self", induct_widget_raw_t, alignSelf, STRING),
+        REDUCT_SCHEMA_FIELD("flex-basis", induct_widget_raw_t, flexBasis, INT),
+        REDUCT_SCHEMA_FIELD("flex-grow", induct_widget_raw_t, flexGrow, INT),
+        REDUCT_SCHEMA_FIELD("flex-shrink", induct_widget_raw_t, flexShrink, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("flex", induct_widget_raw_t, flex, INT),
+        REDUCT_SCHEMA_FIELD("flex-direction", induct_widget_raw_t, flexDirection, STRING),
+        REDUCT_SCHEMA_FIELD("flex-wrap", induct_widget_raw_t, flexWrap, STRING),
+        REDUCT_SCHEMA_FIELD("row-gap", induct_widget_raw_t, rowGap, INT),
+        REDUCT_SCHEMA_FIELD("column-gap", induct_widget_raw_t, columnGap, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("gap", induct_widget_raw_t, gap, INT),
+        REDUCT_SCHEMA_FIELD("justify-content", induct_widget_raw_t, justifyContent, STRING),
+        REDUCT_SCHEMA_FIELD("margin-left", induct_widget_raw_t, marginLeft, INT),
+        REDUCT_SCHEMA_FIELD("margin-top", induct_widget_raw_t, marginTop, INT),
+        REDUCT_SCHEMA_FIELD("margin-right", induct_widget_raw_t, marginRight, INT),
+        REDUCT_SCHEMA_FIELD("margin-bottom", induct_widget_raw_t, marginBottom, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("margin", induct_widget_raw_t, margin, INT),
+        REDUCT_SCHEMA_FIELD("padding-left", induct_widget_raw_t, paddingLeft, INT),
+        REDUCT_SCHEMA_FIELD("padding-top", induct_widget_raw_t, paddingTop, INT),
+        REDUCT_SCHEMA_FIELD("padding-right", induct_widget_raw_t, paddingRight, INT),
+        REDUCT_SCHEMA_FIELD("padding-bottom", induct_widget_raw_t, paddingBottom, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("padding", induct_widget_raw_t, padding, INT),
+        REDUCT_SCHEMA_FIELD("border-color-left", induct_widget_raw_t, borderColorLeft, INT),
+        REDUCT_SCHEMA_FIELD("border-color-top", induct_widget_raw_t, borderColorTop, INT),
+        REDUCT_SCHEMA_FIELD("border-color-right", induct_widget_raw_t, borderColorRight, INT),
+        REDUCT_SCHEMA_FIELD("border-color-bottom", induct_widget_raw_t, borderColorBottom, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("border-color", induct_widget_raw_t, borderColor, INT),
+        REDUCT_SCHEMA_FIELD("border-radius-top-left", induct_widget_raw_t, borderRadiusTopLeft, INT),
+        REDUCT_SCHEMA_FIELD("border-radius-top-right", induct_widget_raw_t, borderRadiusTopRight, INT),
+        REDUCT_SCHEMA_FIELD("border-radius-bottom-right", induct_widget_raw_t, borderRadiusBottomRight, INT),
+        REDUCT_SCHEMA_FIELD("border-radius-bottom-left", induct_widget_raw_t, borderRadiusBottomLeft, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("border-radius", induct_widget_raw_t, borderRadius, INT),
+        REDUCT_SCHEMA_FIELD("border-width-left", induct_widget_raw_t, borderWidthLeft, INT),
+        REDUCT_SCHEMA_FIELD("border-width-top", induct_widget_raw_t, borderWidthTop, INT),
+        REDUCT_SCHEMA_FIELD("border-width-right", induct_widget_raw_t, borderWidthRight, INT),
+        REDUCT_SCHEMA_FIELD("border-width-bottom", induct_widget_raw_t, borderWidthBottom, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY("border-width", induct_widget_raw_t, borderWidth, INT),
+        REDUCT_SCHEMA_FIELD("background", induct_widget_raw_t, background, INT)
+    };
+        
+    return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
+}

@@ -43,7 +43,7 @@ typedef struct
  */
 static inline void induct_region_add(induct_region_t* region, induct_rect_t rect)
 {
-    if (INDUCT_RECT_AREA(rect) == 0)
+    if (!INDUCT_RECT_VALID(rect))
     {
         return;
     }

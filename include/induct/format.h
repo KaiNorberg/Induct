@@ -44,10 +44,10 @@
  */
 typedef struct induct_spacing
 {
-    int32_t left;
-    int32_t top;
-    int32_t right;
-    int32_t bottom;
+    double left;
+    double top;
+    double right;
+    double bottom;
 } induct_spacing_t;
 
 /**
@@ -206,105 +206,6 @@ typedef int32_t induct_flex_t;
 #define INDUCT_FLEX_GROW_INITIAL 0   ///< Initial value for the flex grow property.
 #define INDUCT_FLEX_SHRINK_INITIAL 1 ///< Initial value for the flex shrink property.
 #define INDUCT_FLEX_BASIS_INITIAL 0  ///< Initial value for the flex basis property.
-
-/**
- * @brief Widget formatting state.
- * @struct induct_format_t
- */
-typedef struct induct_format
-{
-    int32_t top;
-    int32_t left;
-    int32_t width;
-    int32_t height;
-    induct_spacing_t margin;
-    induct_spacing_t border;
-    induct_spacing_t padding;
-    induct_display_t display;
-    induct_flex_direction_t flexDirection;
-    induct_flex_wrap_t flexWrap;
-    induct_justify_content_t justifyContent;
-    induct_align_items_t alignItems;
-    induct_align_content_t alignContent;
-    induct_align_self_t alignSelf;
-    induct_flex_t flex;
-    induct_flex_t flexGrow;
-    induct_flex_t flexShrink;
-    induct_flex_t flexBasis;
-} induct_format_t;
-
-/**
- * @brief Helper macro to initialize a `induct_format_t` structure with initial values.
- */
-#define INDUCT_FORMAT_INITIAL() \
-    (induct_format_t) \
-    { \
-        .content = {0, 0, 0, 0}, .margin = INDUCT_SPACING_INITIAL(), .border = INDUCT_SPACING_INITIAL(), \
-        .padding = INDUCT_SPACING_INITIAL(), .display = INDUCT_DISPLAY_INITIAL, .flexDirection = INDUCT_FLEX_DIRECTION_INITIAL, \
-        .flexWrap = INDUCT_FLEX_WRAP_INITIAL, .justifyContent = INDUCT_JUSTIFY_CONTENT_INITIAL, \
-        .alignItems = INDUCT_ALIGN_ITEMS_INITIAL, .alignContent = INDUCT_ALIGN_CONTENT_INITIAL, \
-        .alignSelf = INDUCT_ALIGN_SELF_INITIAL, .flexGrow = INDUCT_FLEX_GROW_INITIAL, .flexShrink = INDUCT_FLEX_SHRINK_INITIAL, \
-        .flexBasis = INDUCT_FLEX_BASIS_INITIAL \
-    }
-
-/**
- * @brief Get the content box of a widget format.
- *
- * @param format The formatting state.
- * @return The rectangle representing the content box.
- */
-static inline induct_rect_t induct_format_get_content_box(const induct_format_t* format)
-{
-    return INDUCT_RECT(format->left, format->top, format->width, format->height);
-}
-
-/**
- * @brief Get the padding box of a widget format.
- *
- * @param format The formatting state.
- * @return The rectangle representing the padding box.
- */
-static inline induct_rect_t induct_format_get_padding_box(const induct_format_t* format)
-{
-    induct_rect_t content = induct_format_get_content_box(format);
-    content.left -= format->padding.left;
-    content.top -= format->padding.top;
-    content.right += format->padding.right;
-    content.bottom += format->padding.bottom;
-    return content;
-}
-
-/**
- * @brief Get the border box of a widget format.
- *
- * @param format The formatting state.
- * @return The rectangle representing the border box.
- */
-static inline induct_rect_t induct_format_get_border_box(const induct_format_t* format)
-{
-    induct_rect_t padding = induct_format_get_padding_box(format);
-    padding.left -= format->border.left;
-    padding.top -= format->border.top;
-    padding.right += format->border.right;
-    padding.bottom += format->border.bottom;
-    return padding;
-}
-
-/**
- * @brief Get the margin box of a widget format.
- *
- * @param format The formatting state.
- * @return The rectangle representing the margin box.
- */
-static inline induct_rect_t induct_format_get_margin_box(const induct_format_t* format)
-{
-    induct_rect_t border = induct_format_get_border_box(format);
-    border.left -= format->margin.left;
-    border.top -= format->margin.top;
-    border.right += format->margin.right;
-    border.bottom += format->margin.bottom;
-    return border;
-}
 
 /** @} */
 

@@ -21,10 +21,10 @@
  */
 typedef struct induct_rect
 {
-    int32_t left;
-    int32_t top;
-    int32_t right;
-    int32_t bottom;
+    double left;
+    double top;
+    double right;
+    double bottom;
 } induct_rect_t;
 
 /**
@@ -130,7 +130,8 @@ typedef struct induct_rect
 #define INDUCT_RECT_INTERSECTION(_a, _b) \
     (induct_rect_t) \
     { \
-        INDUCT_MAX((_a).left, (_b).left), INDUCT_MAX((_a).top, (_b).top), INDUCT_MIN((_a).right, (_b).right), INDUCT_MIN((_a).bottom, (_b).bottom) \
+        INDUCT_MAX((_a).left, (_b).left), INDUCT_MAX((_a).top, (_b).top), INDUCT_MIN((_a).right, (_b).right), \
+            INDUCT_MIN((_a).bottom, (_b).bottom) \
     }
 
 /**
@@ -142,7 +143,8 @@ typedef struct induct_rect
 #define INDUCT_RECT_UNION(_a, _b) \
     (induct_rect_t) \
     { \
-        INDUCT_MIN((_a).left, (_b).left), INDUCT_MIN((_a).top, (_b).top), INDUCT_MAX((_a).right, (_b).right), INDUCT_MAX((_a).bottom, (_b).bottom) \
+        INDUCT_MIN((_a).left, (_b).left), INDUCT_MIN((_a).top, (_b).top), INDUCT_MAX((_a).right, (_b).right), \
+            INDUCT_MAX((_a).bottom, (_b).bottom) \
     }
 
 /**
@@ -274,50 +276,51 @@ static inline void induct_rect_difference(induct_rect_difference_t* out, induct_
  *
  * @param dstBounds The bounding box for the destination rectangle.
  * @param srcBounds The bounding box for the source rectangle.
- * @param dst The destination rectangle to clip.
+ * @param dest The destination rectangle to clip.
  * @param src The source rectangle to clip.
  * @return `true` if the resulting rectangles have a positive area, `false` otherwise.
  */
-static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t srcBounds, induct_rect_t* dst, induct_rect_t* src)
+static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t srcBounds, induct_rect_t* dest,
+    induct_rect_t* src)
 {
-    int32_t width = INDUCT_MIN(INDUCT_RECT_WIDTH(*dst), INDUCT_RECT_WIDTH(*src));
-    int32_t height = INDUCT_MIN(INDUCT_RECT_HEIGHT(*dst), INDUCT_RECT_HEIGHT(*src));
+    double width = INDUCT_MIN(INDUCT_RECT_WIDTH(*dest), INDUCT_RECT_WIDTH(*src));
+    double height = INDUCT_MIN(INDUCT_RECT_HEIGHT(*dest), INDUCT_RECT_HEIGHT(*src));
 
-    if (dst->left < dstBounds.left)
+    if (dest->left < dstBounds.left)
     {
-        int32_t diff = dstBounds.left - dst->left;
+        int32_t diff = dstBounds.left - dest->left;
         width -= diff;
         src->left += diff;
-        dst->left = dstBounds.left;
+        dest->left = dstBounds.left;
     }
-    if (dst->top < dstBounds.top)
+    if (dest->top < dstBounds.top)
     {
-        int32_t diff = dstBounds.top - dst->top;
+        int32_t diff = dstBounds.top - dest->top;
         height -= diff;
         src->top += diff;
-        dst->top = dstBounds.top;
+        dest->top = dstBounds.top;
     }
-    if (dst->left + width > dstBounds.right)
+    if (dest->left + width > dstBounds.right)
     {
-        width = dstBounds.right - dst->left;
+        width = dstBounds.right - dest->left;
     }
-    if (dst->top + height > dstBounds.bottom)
+    if (dest->top + height > dstBounds.bottom)
     {
-        height = dstBounds.bottom - dst->top;
+        height = dstBounds.bottom - dest->top;
     }
 
     if (src->left < srcBounds.left)
     {
         int32_t diff = srcBounds.left - src->left;
         width -= diff;
-        dst->left += diff;
+        dest->left += diff;
         src->left = srcBounds.left;
     }
     if (src->top < srcBounds.top)
     {
         int32_t diff = srcBounds.top - src->top;
         height -= diff;
-        dst->top += diff;
+        dest->top += diff;
         src->top = srcBounds.top;
     }
     if (src->left + width > srcBounds.right)
@@ -334,8 +337,8 @@ static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t 
         return false;
     }
 
-    dst->right = dst->left + width;
-    dst->bottom = dst->top + height;
+    dest->right = dest->left + width;
+    dest->bottom = dest->top + height;
     src->right = src->left + width;
     src->bottom = src->top + height;
 

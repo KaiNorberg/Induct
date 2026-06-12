@@ -30,7 +30,7 @@ endif()
 
 set(INDUCT_SOURCES
     src/main.c
-    src/platform.c
+    src/window.c
     src/renderer_software.c
     src/renderer.c
 )

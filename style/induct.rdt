@@ -59,7 +59,7 @@
 
 (def expand-common-props (lambda (props) (list
     ("id"           props.id)
-    
+
     // Used for overlay parents
     ("left"         props.left)
     ("top"          props.top)
@@ -76,7 +76,7 @@
     ("shrink"       props.shrink)
     ("basis"        props.basis)
     ("align-self"   props.align-self)
-    
+
     ("padding"      props.padding)
     ("margin"       props.margin)
 
@@ -98,54 +98,53 @@
     ("on-deselect"  props.on-deselect)
     ("on-scroll"    props.on-scroll)
     ("on-submit"    props.on-submit)
-    
+
     ("children"     props.children)
 )))
 
 (def expand-box-props (lambda (props) (list
-    ("box-background"   props.box-background)
-    ("box-radius"       props.box-radius)
-    ("box-border-width" props.box-border-width)
-    ("box-border-color" props.box-border-color)
+    ("background"   props.background)
+    ("radius"       props.radius)
+    ("border-width" props.border-width)
+    ("border-color" props.border-color)
 
-    ("box-direction"    props.box-direction)
-    ("box-justify"      props.box-justify)
-    ("box-align"        props.box-align)
-    ("box-wrap"         props.box-wrap)
-    ("box-gap"          props.box-gap)
+    ("direction"    props.direction)
+    ("justify"      props.justify)
+    ("align"        props.align)
+    ("wrap"         props.wrap)
+    ("gap"          props.gap)
 )))
 
 (def expand-text-props (lambda (props) (list
-    ("text-content"       props.text-content)
-    ("text-color"         props.text-color)
-    ("text-font"          props.text-font)
-    ("text-size"          props.text-size)
-    ("text-weight"        props.text-weight)
-    ("text-italic"        props.text-italic)
-    ("text-underline"     props.text-underline)
-    ("text-strikethrough" props.text-strikethrough)
-    ("text-align"         props.text-align)
-    ("text-line-height"   props.text-line-height)
-    ("text-wrap"          props.text-wrap)
-    ("text-overflow"      props.text-overflow)
+    ("content"       props.content)
+    ("color"         props.color)
+    ("font"          props.font)
+    ("size"          props.size)
+    ("weight"        props.weight)
+    ("italic"        props.italic)
+    ("underline"     props.underline)
+    ("strikethrough" props.strikethrough)
+    ("align"         props.align)
+    ("line-height"   props.line-height)
+    ("wrap"          props.wrap)
+    ("overflow"      props.overflow)
 )))
 
 (def expand-image-props (lambda (props) (list
-    ("image-content" props.image-content)
-    ("image-fit"     props.image-fit)
-    ("image-tint"    props.image-tint)
-    ("image-anchor"  props.image-anchor)
+    ("content"       props.content)
+    ("fit"           props.fit)
+    ("tint"          props.tint)
+    ("anchor"        props.anchor)
 )))
 
 (def expand-canvas-props (lambda (props) (list
     // This will need more stuff
-    ("canvas-draw" props.canvas-draw)
+    ("draw" props.draw)
 )))
 
 (def expand-scroll-props (lambda (props) (list
-    ("scroll-direction"   props.scroll-direction)
-    ("scroll-bar-visible" props.scroll-bar-visible)
-    ("scroll-child"       props.scroll-child)
+    ("bar-visible" props.bar-visible)
+    ("child"       props.child)
 )))
 
 (def expand-input-props (lambda (props) (list
@@ -158,16 +157,16 @@
 
 (def hstack (lambda (*props)
     (def style (list
-        ("type"          "box")
-        ("box-direction" "row")
+        ("type"      "box")
+        ("direction" "row")
     ))
     (merge style props)
 ))
 
 (def vstack (lambda (*props)
     (def style (list
-        ("type"          "box")
-        ("box-direction" "column")
+        ("type"      "box")
+        ("direction" "column")
     ))
     (merge style props)
 ))
@@ -176,30 +175,38 @@
     (def style (list
         ("type"    "box")
 
-        ("box-background" (lambda (state)
+        ("background" (lambda (state)
             (cond
                 ({state.ui.active-id == props.id} button-active-color)
                 ({state.ui.hover-id  == props.id} button-hover-color)
                 (true button-background-color)
             )
         ))
-        ("box-radius"       button-radius)
-        ("box-border-width" button-border-width)
-        ("box-border-color" button-border-color)
-        ("box-align"        "center")
-        ("box-justify"      "center")
+        ("radius"       button-radius)
+        ("border-width" button-border-width)
+        ("border-color" button-border-color)
+        ("align"        "center")
+        ("justify"      "center")
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
 
-        ("children" 
+        ("children"
             (list
                 ("type"         "text")
-                ("text-content" props.label)
-                ("text-color"   button-text-color)
+                ("content" props.label)
+                ("color"   button-text-color)
             )
         )
     ))
     (merge style props)
+))
+
+(def default-config (list
+    ("surface"  "window")
+    ("renderer" "software")
+    ("title"    "Induct App")
+    ("width"    800)
+    ("height"   600)
 ))
 
 (merge induct (
@@ -219,12 +226,12 @@
     ("base0D" base0D)
     ("base0E" base0E)
     ("base0F" base0F)
-    
+
     ("error" error)
     ("warning" warning)
     ("success" success)
     ("info" info)
-    
+
     ("red" red)
     ("bright-red" bright-red)
     ("yellow" yellow)
@@ -247,4 +254,6 @@
     ("hstack" hstack)
     ("vstack" vstack)
     ("button" button)
+
+    ("default-config" default-config)
 ))

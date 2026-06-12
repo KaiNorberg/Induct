@@ -1,24 +1,29 @@
+#include <induct/error.h>
 #include <induct/renderer.h>
+
 #include <errno.h>
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define INDUCT_RENDERER_MAX_BACKEND 8
 
 static induct_renderer_backend_t backends[INDUCT_RENDERER_MAX_BACKEND];
 static uint32_t backendCount = 0;
 
-void induct_renderer_register(induct_renderer_backend_t* backend)
+induct_success_t induct_renderer_register(induct_renderer_backend_t* backend, induct_error_t* error)
 {
-    if (backendCount >= 8)
+    if (backendCount >= INDUCT_RENDERER_MAX_BACKEND)
     {
-        abort();
+        INDUCT_ERROR(error, ENOSPC, "maximum backend count reached");
+        return false;
     }
 
     backends[backendCount++] = *backend;
+    return true;
 }
 
-induct_success_t induct_renderer_new(const char* name, induct_window_t* window, induct_renderer_t** out, induct_error_t* error)
+induct_success_t induct_renderer_new(const char* name, induct_window_t* window, induct_renderer_t** out,
+    induct_error_t* error)
 {
     for (uint32_t i = 0; i < backendCount; i++)
     {
