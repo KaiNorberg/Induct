@@ -1,4 +1,3 @@
-#include <induct/error.h>
 #include <induct/pixel.h>
 #include <induct/rect.h>
 #include <induct/region.h>
@@ -128,22 +127,18 @@ typedef struct induct_software
     induct_software_texture_t textures[INDUCT_SOFTWARE_MAX_TEXTURES];
 } induct_software_t;
 
-static induct_success_t induct_software_create_instance(struct induct_renderer_backend* backend,
-    induct_window_t* window, struct induct_renderer** out, induct_error_t* error)
+induct_renderer_t* induct_software_create_instance(induct_window_t* window, struct induct_renderer_backend* backend)
 {
-    assert(out != NULL);
-
     induct_software_t* renderer = calloc(1, sizeof(induct_software_t));
     if (renderer == NULL)
     {
-        INDUCT_ERROR(error, ENOMEM, "out of memory");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(window), "out of memory");
     }
+
     renderer->base.backend = backend;
     renderer->window = window;
 
-    *out = (induct_renderer_t*)renderer;
-    return true;
+    return (induct_renderer_t*)renderer;
 }
 
 static void induct_software_destroy_instance(induct_renderer_t* renderer)
@@ -160,8 +155,8 @@ static void induct_software_destroy_instance(induct_renderer_t* renderer)
     free(softwareRenderer);
 }
 
-static induct_success_t induct_software_create_texture(induct_renderer_t* renderer, uint32_t width, uint32_t height,
-    const induct_pixel_t* pixels, induct_texture_t* out, induct_error_t* error)
+static induct_texture_t induct_software_create_texture(induct_renderer_t* renderer, uint32_t width, uint32_t height,
+    const induct_pixel_t* pixels)
 {
     induct_software_t* software = (induct_software_t*)renderer;
 
@@ -176,8 +171,7 @@ static induct_success_t induct_software_create_texture(induct_renderer_t* render
 
     if (textureId >= INDUCT_SOFTWARE_MAX_TEXTURES)
     {
-        INDUCT_ERROR(error, ENOMEM, "maximum texture count reached");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "maximum texture count reached");
     }
 
     induct_software_texture_t* texture = &software->textures[textureId];
@@ -186,8 +180,7 @@ static induct_success_t induct_software_create_texture(induct_renderer_t* render
     texture->pixels = malloc(width * height * sizeof(induct_pixel_t));
     if (texture->pixels == NULL)
     {
-        INDUCT_ERROR(error, ENOMEM, "out of memory");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "out of memory");
     }
 
     if (pixels != NULL)
@@ -199,8 +192,7 @@ static induct_success_t induct_software_create_texture(induct_renderer_t* render
         memset(texture->pixels, 0, width * height * sizeof(induct_pixel_t));
     }
 
-    *out = textureId;
-    return true;
+    return textureId;
 }
 
 static void induct_software_destroy_texture(induct_renderer_t* renderer, induct_texture_t texture)
@@ -220,24 +212,20 @@ static void induct_software_destroy_texture(induct_renderer_t* renderer, induct_
     software->textures[texture].height = 0;
 }
 
-static induct_success_t induct_software_push_target(induct_renderer_t* renderer, induct_texture_t texture,
-    induct_error_t* error)
+static void induct_software_push_target(induct_renderer_t* renderer, induct_texture_t texture)
 {
     induct_software_t* software = (induct_software_t*)renderer;
     if (software->targetCount >= INDUCT_SOFTWARE_MAX_STACK)
     {
-        INDUCT_ERROR(error, ENOSPC, "maximum target stack reached");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "maximum target stack reached");
     }
 
     if (texture >= INDUCT_SOFTWARE_MAX_TEXTURES || software->textures[texture].pixels == NULL)
     {
-        INDUCT_ERROR(error, EINVAL, "invalid texture handle");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "invalid texture handle");
     }
 
     software->targets[software->targetCount++] = texture;
-    return true;
 }
 
 static void induct_software_pop_target(induct_renderer_t* renderer)
@@ -249,14 +237,12 @@ static void induct_software_pop_target(induct_renderer_t* renderer)
     }
 }
 
-static induct_success_t induct_software_push_clip(induct_renderer_t* renderer, induct_rect_t clip,
-    induct_error_t* error)
+static void induct_software_push_clip(induct_renderer_t* renderer, induct_rect_t clip)
 {
     induct_software_t* software = (induct_software_t*)renderer;
     if (software->clipCount >= INDUCT_SOFTWARE_MAX_STACK)
     {
-        INDUCT_ERROR(error, ENOSPC, "maximum clip stack reached");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "maximum clip stack reached");
     }
 
     if (software->clipCount > 0)
@@ -270,7 +256,6 @@ static induct_success_t induct_software_push_clip(induct_renderer_t* renderer, i
     }
 
     software->clipCount++;
-    return true;
 }
 
 static void induct_software_pop_clip(induct_renderer_t* renderer)
@@ -282,18 +267,15 @@ static void induct_software_pop_clip(induct_renderer_t* renderer)
     }
 }
 
-static induct_success_t induct_software_push_blend_mode(induct_renderer_t* renderer, induct_blend_mode_t blendMode,
-    induct_error_t* error)
+static void induct_software_push_blend_mode(induct_renderer_t* renderer, induct_blend_mode_t blendMode)
 {
     induct_software_t* software = (induct_software_t*)renderer;
     if (software->blendModeCount >= INDUCT_SOFTWARE_MAX_STACK)
     {
-        INDUCT_ERROR(error, ENOSPC, "maximum blend mode stack reached");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "maximum blend mode stack reached");
     }
 
     software->blendModes[software->blendModeCount++] = blendMode;
-    return true;
 }
 
 static void induct_software_pop_blend_mode(induct_renderer_t* renderer)
@@ -305,46 +287,38 @@ static void induct_software_pop_blend_mode(induct_renderer_t* renderer)
     }
 }
 
-static induct_success_t induct_software_begin_frame(induct_renderer_t* renderer, induct_error_t* error)
+static void induct_software_begin_frame(induct_renderer_t* renderer)
 {
     REDUCT_UNUSED(renderer);
-    REDUCT_UNUSED(error);
-    return true;
 }
 
-static induct_success_t induct_software_blit_to_window(induct_renderer_t* renderer, induct_texture_t textureId,
-    induct_rect_t src, induct_rect_t dest, induct_error_t* error)
+static void induct_software_blit_to_window(induct_renderer_t* renderer, induct_texture_t textureId, induct_rect_t src,
+    induct_rect_t dest)
 {
     induct_software_t* software = (induct_software_t*)renderer;
 
     if (textureId >= INDUCT_SOFTWARE_MAX_TEXTURES || software->textures[textureId].pixels == NULL)
     {
-        INDUCT_ERROR(error, EINVAL, "invalid texture handle for blit");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "invalid texture handle for blit");
     }
 
     induct_software_texture_t* tex = &software->textures[textureId];
-    return induct_window_blit(software->window, tex->pixels, src, dest, error);
+    return induct_window_blit(software->window, tex->pixels, src, dest);
 }
 
-static induct_success_t induct_software_end_frame(induct_renderer_t* renderer, induct_error_t* error)
+static void induct_software_end_frame(induct_renderer_t* renderer)
 {
-    REDUCT_UNUSED(error);
-
     induct_software_t* software = (induct_software_t*)renderer;
 
     software->targetCount = 0;
-    return true;
 }
 
-static inline induct_success_t induct_software_get_target(induct_software_t* software, induct_rect_t rect,
-    induct_software_texture_t** outTexture, induct_rect_t* outRect, induct_blend_mode_t* outBlendMode,
-    induct_error_t* error)
+static inline void induct_software_get_target(induct_software_t* software, induct_rect_t rect,
+    induct_software_texture_t** outTexture, induct_rect_t* outRect, induct_blend_mode_t* outBlendMode)
 {
     if (software->targetCount == 0)
     {
-        INDUCT_ERROR(error, EINVAL, "no render target set");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "no render target set");
     }
 
     induct_texture_t targetId = software->targets[software->targetCount - 1];
@@ -362,21 +336,16 @@ static inline induct_success_t induct_software_get_target(induct_software_t* sof
     *outRect = clippedRect;
     *outBlendMode =
         software->blendModeCount > 0 ? software->blendModes[software->blendModeCount - 1] : INDUCT_BLEND_NONE;
-    return true;
 }
 
-static induct_success_t induct_software_draw_rect(induct_renderer_t* renderer, induct_rect_t rect, induct_pixel_t color,
-    induct_error_t* error)
+static void induct_software_draw_rect(induct_renderer_t* renderer, induct_rect_t rect, induct_pixel_t color)
 {
     induct_software_t* software = (induct_software_t*)renderer;
 
     induct_software_texture_t* target;
     induct_rect_t clipped;
     induct_blend_mode_t blendMode;
-    if (!induct_software_get_target(software, rect, &target, &clipped, &blendMode, error))
-    {
-        return false;
-    }
+    induct_software_get_target(software, rect, &target, &clipped, &blendMode);
 
     if (blendMode == INDUCT_BLEND_NONE || color.a == 0xFF)
     {
@@ -385,7 +354,7 @@ static induct_success_t induct_software_draw_rect(induct_renderer_t* renderer, i
             induct_software_memset_pixel(target->pixels + y * target->width + (int32_t)clipped.left, color,
                 (size_t)((int32_t)clipped.right - (int32_t)clipped.left));
         }
-        return true;
+        return;
     }
 
     for (int32_t y = (int32_t)clipped.top; y < (int32_t)clipped.bottom; y++)
@@ -396,16 +365,14 @@ static induct_success_t induct_software_draw_rect(induct_renderer_t* renderer, i
             *dest = INDUCT_PIXEL_BLEND(*dest, color);
         }
     }
-
-    return true;
 }
 
-static induct_success_t induct_software_draw_rect_border(induct_renderer_t* renderer, induct_rect_t rect,
-    double thickness, induct_pixel_t color, induct_error_t* error)
+static void induct_software_draw_rect_border(induct_renderer_t* renderer, induct_rect_t rect, double thickness,
+    induct_pixel_t color)
 {
     if (thickness <= 0.0)
     {
-        return true;
+        return;
     }
 
     induct_rect_t top = INDUCT_RECT(rect.left, rect.top, rect.right, rect.top + thickness);
@@ -414,38 +381,20 @@ static induct_success_t induct_software_draw_rect_border(induct_renderer_t* rend
     induct_rect_t right =
         INDUCT_RECT(rect.right - thickness, rect.top + thickness, rect.right, rect.bottom - thickness);
 
-    if (!induct_software_draw_rect(renderer, top, color, error))
-    {
-        return false;
-    }
-    if (!induct_software_draw_rect(renderer, bottom, color, error))
-    {
-        return false;
-    }
-    if (!induct_software_draw_rect(renderer, left, color, error))
-    {
-        return false;
-    }
-    if (!induct_software_draw_rect(renderer, right, color, error))
-    {
-        return false;
-    }
-
-    return true;
+    induct_software_draw_rect(renderer, top, color);
+    induct_software_draw_rect(renderer, bottom, color);
+    induct_software_draw_rect(renderer, left, color);
+    induct_software_draw_rect(renderer, right, color);
 }
 
-static induct_success_t induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t rect,
-    const induct_box_t* box, induct_error_t* error)
+static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t rect, const induct_box_t* box)
 {
     induct_software_t* software = (induct_software_t*)renderer;
 
     induct_software_texture_t* target;
     induct_rect_t clipped;
     induct_blend_mode_t blendMode;
-    if (!induct_software_get_target(software, rect, &target, &clipped, &blendMode, error))
-    {
-        return false;
-    }
+    induct_software_get_target(software, rect, &target, &clipped, &blendMode);
 
     const double left = rect.left;
     const double top = rect.top;
@@ -584,8 +533,6 @@ static induct_success_t induct_software_draw_box(induct_renderer_t* renderer, in
             }
         }
     }
-
-    return true;
 }
 
 static induct_renderer_backend_t softwareBackend = {
@@ -610,5 +557,5 @@ static induct_renderer_backend_t softwareBackend = {
 
 __attribute__((constructor)) static void induct_software_init()
 {
-    induct_renderer_register(&softwareBackend, NULL);
+    induct_renderer_register(&softwareBackend);
 }

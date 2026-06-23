@@ -1,11 +1,11 @@
 #ifndef INDUCT_RECT_H
 #define INDUCT_RECT_H 1
 
-#include "utils.h"
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include <reduct/reduct.h>
 
 /**
  * @file rect.h
@@ -130,8 +130,8 @@ typedef struct induct_rect
 #define INDUCT_RECT_INTERSECTION(_a, _b) \
     (induct_rect_t) \
     { \
-        INDUCT_MAX((_a).left, (_b).left), INDUCT_MAX((_a).top, (_b).top), INDUCT_MIN((_a).right, (_b).right), \
-            INDUCT_MIN((_a).bottom, (_b).bottom) \
+        REDUCT_MAX((_a).left, (_b).left), REDUCT_MAX((_a).top, (_b).top), REDUCT_MIN((_a).right, (_b).right), \
+            REDUCT_MIN((_a).bottom, (_b).bottom) \
     }
 
 /**
@@ -143,8 +143,8 @@ typedef struct induct_rect
 #define INDUCT_RECT_UNION(_a, _b) \
     (induct_rect_t) \
     { \
-        INDUCT_MIN((_a).left, (_b).left), INDUCT_MIN((_a).top, (_b).top), INDUCT_MAX((_a).right, (_b).right), \
-            INDUCT_MAX((_a).bottom, (_b).bottom) \
+        REDUCT_MIN((_a).left, (_b).left), REDUCT_MIN((_a).top, (_b).top), REDUCT_MAX((_a).right, (_b).right), \
+            REDUCT_MAX((_a).bottom, (_b).bottom) \
     }
 
 /**
@@ -283,8 +283,8 @@ static inline void induct_rect_difference(induct_rect_difference_t* out, induct_
 static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t srcBounds, induct_rect_t* dest,
     induct_rect_t* src)
 {
-    double width = INDUCT_MIN(INDUCT_RECT_WIDTH(*dest), INDUCT_RECT_WIDTH(*src));
-    double height = INDUCT_MIN(INDUCT_RECT_HEIGHT(*dest), INDUCT_RECT_HEIGHT(*src));
+    double width = REDUCT_MIN(INDUCT_RECT_WIDTH(*dest), INDUCT_RECT_WIDTH(*src));
+    double height = REDUCT_MIN(INDUCT_RECT_HEIGHT(*dest), INDUCT_RECT_HEIGHT(*src));
 
     if (dest->left < dstBounds.left)
     {

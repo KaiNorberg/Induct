@@ -1,4 +1,4 @@
-(def induct (import "../build/induct.rdt.so"))
+(def induct (import "build/induct.rdt.so"))
 
 (def base00 0xFF212121)
 (def base01 0xFF303030)
@@ -57,107 +57,8 @@
 (def button-border-width 1)
 (def button-border-color base03)
 
-(def expand-common-props (lambda (props) (list
-    ("id"           props.id)
-
-    // Used for overlay parents
-    ("left"         props.left)
-    ("top"          props.top)
-    ("right"        props.right)
-    ("bottom"       props.bottom)
-
-    // Used for box parents
-    ("min-width"    props.min-width)
-    ("min-height"   props.min-height)
-    ("max-width"    props.max-width)
-    ("max-height"   props.max-height)
-    ("flex"         props.flex)
-    ("grow"         props.grow)
-    ("shrink"       props.shrink)
-    ("basis"        props.basis)
-    ("align-self"   props.align-self)
-
-    ("padding"      props.padding)
-    ("margin"       props.margin)
-
-    ("hidden"       props.hidden)
-    ("disabled"     props.disabled)
-    ("cursor"       props.cursor)
-    ("tooltip"      props.tooltip)
-    ("focusable"    props.focusable)
-    ("selectable"   props.selectable)
-
-    ("on-click"     props.on-click)
-    ("on-press"     props.on-press)
-    ("on-release"   props.on-release)
-    ("on-hover-in"  props.on-hover-in)
-    ("on-hover-out" props.on-hover-out)
-    ("on-focus-in"  props.on-focus-in)
-    ("on-focus-out" props.on-focus-out)
-    ("on-select"    props.on-select)
-    ("on-deselect"  props.on-deselect)
-    ("on-scroll"    props.on-scroll)
-    ("on-submit"    props.on-submit)
-
-    ("children"     props.children)
-)))
-
-(def expand-box-props (lambda (props) (list
-    ("background"   props.background)
-    ("radius"       props.radius)
-    ("border-width" props.border-width)
-    ("border-color" props.border-color)
-
-    ("direction"    props.direction)
-    ("justify"      props.justify)
-    ("align"        props.align)
-    ("wrap"         props.wrap)
-    ("gap"          props.gap)
-)))
-
-(def expand-text-props (lambda (props) (list
-    ("content"       props.content)
-    ("color"         props.color)
-    ("font"          props.font)
-    ("size"          props.size)
-    ("weight"        props.weight)
-    ("italic"        props.italic)
-    ("underline"     props.underline)
-    ("strikethrough" props.strikethrough)
-    ("align"         props.align)
-    ("line-height"   props.line-height)
-    ("wrap"          props.wrap)
-    ("overflow"      props.overflow)
-)))
-
-(def expand-image-props (lambda (props) (list
-    ("content"       props.content)
-    ("fit"           props.fit)
-    ("tint"          props.tint)
-    ("anchor"        props.anchor)
-)))
-
-(def expand-canvas-props (lambda (props) (list
-    // This will need more stuff
-    ("draw" props.draw)
-)))
-
-(def expand-scroll-props (lambda (props) (list
-    ("bar-visible" props.bar-visible)
-    ("child"       props.child)
-)))
-
-(def expand-input-props (lambda (props) (list
-    // Fill this in eventually
-)))
-
-(def expand-overlay-props (lambda (props) (list
-    // Nothing
-)))
-
 (def hstack (lambda (*props)
     (def style (list
-        ("type"      "box")
         ("direction" "row")
     ))
     (merge style props)
@@ -165,7 +66,6 @@
 
 (def vstack (lambda (*props)
     (def style (list
-        ("type"      "box")
         ("direction" "column")
     ))
     (merge style props)
@@ -173,15 +73,13 @@
 
 (def button (lambda (*props)
     (def style (list
-        ("type"    "box")
-
-        ("background" (lambda (state)
+        /*("background" (lambda (state)
             (cond
                 ({state.ui.active-id == props.id} button-active-color)
                 ({state.ui.hover-id  == props.id} button-hover-color)
                 (true button-background-color)
             )
-        ))
+        ))*/
         ("radius"       button-radius)
         ("border-width" button-border-width)
         ("border-color" button-border-color)
@@ -201,6 +99,19 @@
     (merge style props)
 ))
 
+(def text (lambda (*props)
+    (def style (list
+        ("radius"       button-radius)
+        ("border-width" button-border-width)
+        ("border-color" button-border-color)
+        ("align"        "center")
+        ("justify"      "center")
+
+        ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
+    ))
+    (merge style props)
+))
+
 (def default-config (list
     ("surface"  "window")
     ("renderer" "software")
@@ -209,7 +120,7 @@
     ("height"   600)
 ))
 
-(merge induct (
+(
     ("base00" base00)
     ("base01" base01)
     ("base02" base02)
@@ -254,6 +165,7 @@
     ("hstack" hstack)
     ("vstack" vstack)
     ("button" button)
+    ("text" text)
 
     ("default-config" default-config)
-))
+)

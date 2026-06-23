@@ -1,11 +1,14 @@
 #ifndef INDUCT_WINDOW_H
 #define INDUCT_WINDOW_H 1
 
-#include <induct/error.h>
+#include <reduct/reduct.h>
+
 #include <induct/pixel.h>
 #include <induct/rect.h>
 
+#include <stdbool.h>
 #include <stdint.h>
+#include <time.h>
 
 #ifdef _WIN32
 #error "Windows not supported"
@@ -36,15 +39,15 @@ typedef struct induct_window induct_window_t;
 /**
  * @brief Allocate and initialize a new window.
  *
+ * @warning The window will not be collected by the garbage collector and must be manually freed.
+ *
+ * @param reduct Pointer to the Reduct structure.
  * @param title The title of the window.
  * @param width The initial width of the window.
  * @param height The initial height of the window.
- * @param out Output pointer where a pointer to the created window will be stored.
- * @param error Output pointer to store errors.
- * @return On success, `true`. On failure, `false` and an error is stored in `error`.
+ * @return Pointer to the created window.
  */
-induct_success_t induct_window_new(const char* title, int32_t width, int32_t height, induct_window_t** out,
-    induct_error_t* error);
+induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t width, int32_t height);
 
 /**
  * @brief Deallocate and deinitialize a window.
@@ -54,16 +57,36 @@ induct_success_t induct_window_new(const char* title, int32_t width, int32_t hei
 void induct_window_free(induct_window_t* window);
 
 /**
+ * @brief Check if the window should close.
+ *
+ * @param window The window instance.
+ * @return `true` if the window should close, `false` otherwise.
+ */
+bool induct_window_should_close(induct_window_t* window);
+
+/**
+ * @brief Set the window to close.
+ *
+ * @param window The window instance.
+ */
+void induct_window_close(induct_window_t* window);
+
+/**
  * @brief Get the current size of the window.
  *
  * @param window The window instance.
  * @param width Pointer to store the width.
  * @param height Pointer to store the height.
- * @param error Output pointer to store errors.
- * @return On success, `true`. On failure, `false` and an error is stored in `error`.
  */
-induct_success_t induct_window_get_size(induct_window_t* window, int32_t* width, int32_t* height,
-    induct_error_t* error);
+void induct_window_get_size(induct_window_t* window, int32_t* width, int32_t* height);
+
+/**
+ * @brief Get the reduct structure associated with the window.
+ *
+ * @param window The window instance.
+ * @return Pointer to the associated reduct instance.
+ */
+reduct_t* induct_window_get_reduct(induct_window_t* window);
 
 /**
  * @brief Blit pixel data directly to the window's surface.
@@ -72,20 +95,16 @@ induct_success_t induct_window_get_size(induct_window_t* window, int32_t* width,
  * @param pixels The raw pixel data to blit.
  * @param src The source rectangle within the pixel data.
  * @param dest The destination rectangle on the window.
- * @param error Output pointer to store errors.
- * @return On success, `true`. On failure, `false` and an error is stored in `error`.
  */
-induct_success_t induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_rect_t src,
-    induct_rect_t dest, induct_error_t* error);
+void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_rect_t src, induct_rect_t dest);
 
 /**
- * @brief Run the window's event loop.
+ * @brief Poll for window events.
  *
  * @param window The window instance.
- * @param error Output pointer to store errors.
- * @return On success, `true`. On failure, `false` and an error is stored in `error`.
+ * @param timeout The maximum time to wait for events in clock ticks.
  */
-induct_success_t induct_window_run(induct_window_t* window, induct_error_t* error);
+void induct_window_poll_events(induct_window_t* window, clock_t timeout);
 
 /** @} */
 

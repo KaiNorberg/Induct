@@ -1,4 +1,3 @@
-#include <induct/error.h>
 #include <induct/renderer.h>
 
 #include <errno.h>
@@ -10,31 +9,28 @@
 static induct_renderer_backend_t backends[INDUCT_RENDERER_MAX_BACKEND];
 static uint32_t backendCount = 0;
 
-induct_success_t induct_renderer_register(induct_renderer_backend_t* backend, induct_error_t* error)
+void induct_renderer_register(induct_renderer_backend_t* backend)
 {
     if (backendCount >= INDUCT_RENDERER_MAX_BACKEND)
     {
-        INDUCT_ERROR(error, ENOSPC, "maximum backend count reached");
-        return false;
+        printf("maximum backend count reached");
+        abort();
     }
 
     backends[backendCount++] = *backend;
-    return true;
 }
 
-induct_success_t induct_renderer_new(const char* name, induct_window_t* window, induct_renderer_t** out,
-    induct_error_t* error)
+induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name)
 {
     for (uint32_t i = 0; i < backendCount; i++)
     {
         if (strcmp(backends[i].name, name) == 0)
         {
-            return backends[i].create_instance(&backends[i], window, out, error);
+            return backends[i].create_instance(window, &backends[i]);
         }
     }
 
-    INDUCT_ERROR(error, EINVAL, "renderer backend not found");
-    return false;
+    REDUCT_ERROR_THROW(induct_window_get_reduct(window), "renderer backend not found");
 }
 
 void induct_renderer_free(induct_renderer_t* renderer)

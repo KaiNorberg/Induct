@@ -23,6 +23,7 @@ typedef struct
 
 struct induct_window
 {
+    reduct_t* reduct;
     Display* display;
     Window handle;
     GC gc;
@@ -32,6 +33,8 @@ struct induct_window
     XShmSegmentInfo shmInfo;
     int32_t shmWidth;
     int32_t shmHeight;
+    bool shouldClose;
+    Atom wmDeleteWindow;
 };
 
 static void induct_window_shm_destroy(induct_window_t* window)
@@ -56,11 +59,11 @@ static void induct_window_shm_destroy(induct_window_t* window)
     memset(&window->shmInfo, 0, sizeof(window->shmInfo));
 }
 
-static bool induct_window_shm_ensure(induct_window_t* window, int32_t width, int32_t height, induct_error_t* error)
+static void induct_window_shm_ensure(induct_window_t* window, int32_t width, int32_t height)
 {
     if (window->shmImage != NULL && window->shmWidth == width && window->shmHeight == height)
     {
-        return true;
+        return;
     }
 
     induct_window_shm_destroy(window);
@@ -69,8 +72,7 @@ static bool induct_window_shm_ensure(induct_window_t* window, int32_t width, int
         &window->shmInfo, (unsigned int)width, (unsigned int)height);
     if (window->shmImage == NULL)
     {
-        INDUCT_ERROR(error, EIO, "XShmCreateImage failed");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(window), "XShmCreateImage failed");
     }
 
     size_t shmBytes = (size_t)window->shmImage->bytes_per_line * (size_t)window->shmImage->height;
@@ -78,24 +80,20 @@ static bool induct_window_shm_ensure(induct_window_t* window, int32_t width, int
     window->shmInfo.shmid = shmget(IPC_PRIVATE, shmBytes, IPC_CREAT | 0600);
     if (window->shmInfo.shmid == -1)
     {
-        int saved = errno;
         window->shmImage->data = NULL;
         XDestroyImage(window->shmImage);
         window->shmImage = NULL;
-        INDUCT_ERROR(error, saved, "shmget failed");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(window), "shmget failed");
     }
 
     window->shmInfo.shmaddr = shmat(window->shmInfo.shmid, NULL, 0);
     if (window->shmInfo.shmaddr == (void*)-1)
     {
-        int saved = errno;
         shmctl(window->shmInfo.shmid, IPC_RMID, NULL);
         window->shmImage->data = NULL;
         XDestroyImage(window->shmImage);
         window->shmImage = NULL;
-        INDUCT_ERROR(error, saved, "shmat failed");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(window), "shmat failed");
     }
 
     window->shmInfo.readOnly = False;
@@ -108,47 +106,51 @@ static bool induct_window_shm_ensure(induct_window_t* window, int32_t width, int
         window->shmImage->data = NULL;
         XDestroyImage(window->shmImage);
         window->shmImage = NULL;
-        INDUCT_ERROR(error, EIO, "XShmAttach failed");
-        return false;
+        REDUCT_ERROR_THROW(induct_window_get_reduct(window), "XShmAttach failed");
     }
 
     XSync(window->display, False);
 
     window->shmWidth = width;
     window->shmHeight = height;
-    return true;
 }
 
-induct_success_t induct_window_new(const char* title, int32_t width, int32_t height, induct_window_t** out,
-    induct_error_t* error)
+induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t width, int32_t height)
 {
     assert(title != NULL);
-    assert(out != NULL);
+
+    if (width <= 0 || height <= 0)
+    {
+        REDUCT_ERROR_THROW(reduct, "window dimensions must be positive");
+    }
 
     induct_window_t* window = (induct_window_t*)calloc(1, sizeof(induct_window_t));
     if (window == NULL)
     {
-        INDUCT_ERROR(error, ENOMEM, "out of memory");
-        return false;
+        REDUCT_ERROR_THROW(reduct, "out of memory");
     }
 
+    window->reduct = reduct;
     window->display = XOpenDisplay(NULL);
     if (window->display == NULL)
     {
         free(window);
-        INDUCT_ERROR(error, EIO, "failed to open X display");
-        return false;
+        REDUCT_ERROR_THROW(reduct, "failed to open X display");
     }
 
     if (!XShmQueryExtension(window->display))
     {
         free(window);
-        INDUCT_ERROR(error, EIO, "XShm extension not available");
-        return false;
+        REDUCT_ERROR_THROW(reduct, "XShm extension not available");
     }
 
     XVisualInfo visualinfo;
-    XMatchVisualInfo(window->display, DefaultScreen(window->display), 32, TrueColor, &visualinfo);
+    if (!XMatchVisualInfo(window->display, DefaultScreen(window->display), 32, TrueColor, &visualinfo))
+    {
+        XCloseDisplay(window->display);
+        free(window);
+        REDUCT_ERROR_THROW(reduct, "failed to find 32-bit TrueColor visual");
+    }
 
     window->visual = visualinfo.visual;
     window->depth = visualinfo.depth;
@@ -179,6 +181,9 @@ induct_success_t induct_window_new(const char* title, int32_t width, int32_t hei
             (unsigned char*)&hints, 5);
     }
 
+    window->wmDeleteWindow = XInternAtom(window->display, "WM_DELETE_WINDOW", False);
+    XSetWMProtocols(window->display, window->handle, &window->wmDeleteWindow, 1);
+
     XMapWindow(window->display, window->handle);
     XSync(window->display, False);
 
@@ -188,12 +193,10 @@ induct_success_t induct_window_new(const char* title, int32_t width, int32_t hei
         XDestroyWindow(window->display, window->handle);
         XCloseDisplay(window->display);
         free(window);
-        INDUCT_ERROR(error, EIO, "failed to create GC");
-        return false;
+        REDUCT_ERROR_THROW(reduct, "failed to create GC");
     }
 
-    *out = window;
-    return true;
+    return window;
 }
 
 void induct_window_free(induct_window_t* window)
@@ -216,7 +219,19 @@ void induct_window_free(induct_window_t* window)
     free(window);
 }
 
-induct_success_t induct_window_get_size(induct_window_t* window, int32_t* width, int32_t* height, induct_error_t* error)
+bool induct_window_should_close(induct_window_t* window)
+{
+    assert(window != NULL);
+    return window->shouldClose;
+}
+
+void induct_window_close(induct_window_t* window)
+{
+    assert(window != NULL);
+    window->shouldClose = true;
+}
+
+void induct_window_get_size(induct_window_t* window, int32_t* width, int32_t* height)
 {
     assert(window != NULL);
     assert(window->display != NULL);
@@ -225,8 +240,7 @@ induct_success_t induct_window_get_size(induct_window_t* window, int32_t* width,
     XWindowAttributes attributes;
     if (!XGetWindowAttributes(window->display, window->handle, &attributes))
     {
-        INDUCT_ERROR(error, EIO, "failed to get X window attributes");
-        return false;
+        REDUCT_ERROR_THROW(window->reduct, "failed to get window attributes");
     }
 
     if (width != NULL)
@@ -238,12 +252,15 @@ induct_success_t induct_window_get_size(induct_window_t* window, int32_t* width,
     {
         *height = attributes.height;
     }
-
-    return true;
 }
 
-induct_success_t induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_rect_t src,
-    induct_rect_t dest, induct_error_t* error)
+reduct_t* induct_window_get_reduct(induct_window_t* window)
+{
+    assert(window != NULL);
+    return window->reduct;
+}
+
+void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_rect_t src, induct_rect_t dest)
 {
     assert(window != NULL);
     assert(window->display != NULL);
@@ -252,15 +269,17 @@ induct_success_t induct_window_blit(induct_window_t* window, induct_pixel_t* pix
     int32_t srcWidth = (int32_t)INDUCT_RECT_WIDTH(src);
     int32_t srcHeight = (int32_t)INDUCT_RECT_HEIGHT(src);
 
-    if (srcWidth <= 0 || srcHeight <= 0)
+    if (!INDUCT_RECT_VALID(src) || !INDUCT_RECT_VALID(dest))
     {
-        return true;
+        return;
     }
 
-    if (!induct_window_shm_ensure(window, srcWidth, srcHeight, error))
+    if (srcWidth <= 0 || srcHeight <= 0)
     {
-        return false;
+        return;
     }
+
+    induct_window_shm_ensure(window, srcWidth, srcHeight);
 
     const size_t srcRowBytes = (size_t)srcWidth * sizeof(induct_pixel_t);
     for (int32_t row = 0; row < srcHeight; ++row)
@@ -273,38 +292,61 @@ induct_success_t induct_window_blit(induct_window_t* window, induct_pixel_t* pix
     if (!XShmPutImage(window->display, window->handle, window->gc, window->shmImage, 0, 0, (int)dest.left,
             (int)dest.top, (unsigned int)INDUCT_RECT_WIDTH(dest), (unsigned int)INDUCT_RECT_HEIGHT(dest), False))
     {
-        INDUCT_ERROR(error, EIO, "XShmPutImage failed");
-        return false;
+        REDUCT_ERROR_THROW(window->reduct, "XShmPutImage failed");
     }
 
     XFlush(window->display);
-    return true;
 }
 
-induct_success_t induct_window_run(induct_window_t* window, induct_error_t* error)
-{
-    (void)error;
+static inline int induct_window_wait(induct_window_t* window, clock_t timeout)
+{   
+    int fd = ConnectionNumber(window->display);
+    struct timeval tv;
+    fd_set inFds;
+    FD_ZERO(&inFds);
+    FD_SET(fd, &inFds);
 
+    double seconds = (double)timeout / CLOCKS_PER_SEC;
+    tv.tv_sec = (long)seconds;
+    tv.tv_usec = (long)((seconds - (double)tv.tv_sec) * 1000000.0);
+
+    return select(fd + 1, &inFds, NULL, NULL, &tv);
+}
+
+void induct_window_poll_events(induct_window_t* window, clock_t timeout)
+{
     assert(window != NULL);
     assert(window->display != NULL);
 
+    if (XPending(window->display) == 0 && timeout > 0)
+    {
+        induct_window_wait(window, timeout);
+    }
+
     XEvent event;
-    while (true)
+    while (XPending(window->display))
     {
         XNextEvent(window->display, &event);
-
-        // Do stuff later
-        if (event.type == KeyPress)
+        switch (event.type)
         {
+        case ClientMessage:
+            if ((Atom)event.xclient.data.l[0] == window->wmDeleteWindow)
+            {
+                window->shouldClose = true;
+            }
             break;
-        }
-        if (event.type == DestroyNotify)
-        {
+        case KeyPress:
+            printf("KeyPress: keycode=%u\n", event.xkey.keycode);
+            break;
+        case ConfigureNotify:
+            break;
+        case Expose:
+            break;
+        case DestroyNotify:
+            window->shouldClose = true;
             break;
         }
     }
-
-    return true;
 }
 
 #endif // #if INDUCT_PLATFORM_LINUX

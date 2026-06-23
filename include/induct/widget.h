@@ -10,6 +10,30 @@
  * @brief Widgets
  * @defgroup widget Widgets
  *
+ * A widget is a set of properties
+ *
+ * ## Formatting
+ *
+ * The formatting system is inspired by the visual formatting of CSS, heavily leaning on their Box Model
+ * and "Flexible Box" display system.
+ *
+ * As such, the system described below ought to be familiar to anyone unfortunate enough to have worked on web based
+ * frontends.
+ *
+ * @see [https://www.w3.org/TR/css-2026/#fairly-stable](W3 CSS Snapshot 2026)
+ *
+ * ## Box Model
+ *
+ * All widgets are represented as rectangular boxes. The box model consists of several layers, each layer containing the
+ * next:
+ *
+ * - **Margin**: A transparent outer layer, providing space between the widget and its neighbors, only the margin can be
+ * a negative size.
+ * - **Border**: A drawn region around the padding and content.
+ * - **Padding**: Space between the border and the content, is still considered part of the widget's background.
+ * - **Content**: The actual content of the widget (e.g., text, image, or child widgets).
+ *
+ * @see [https://www.w3.org/TR/css-box-3/](W3 CSS Box 3)
  *
  * @{
  */
@@ -101,24 +125,66 @@ typedef uint64_t induct_widget_overrides_t;
  */
 typedef struct
 {
-    double minWidth;
-    double minHeight;
-    double maxWidth;
-    double maxHeight;
-    induct_align_content_t alignContent;
-    induct_align_self_t alignSelf;
-    induct_flex_t flexBasis;
-    induct_flex_direction_t flexDirection;
-    induct_flex_t flexGrow;
-    induct_flex_t flexShrink;
-    induct_flex_wrap_t flexWrap;
-    double gapRow;
-    double gapColumn;
-    induct_justify_content_t justifyContent;
-    induct_spacing_t margin;
-    induct_spacing_t padding;
     union {
-        induct_pixel_t borderColor[4];
+        struct
+        {
+            double minWidth;
+            double maxWidth;
+        };
+        double width[2];
+    };
+    union {
+        struct
+        {
+            double minHeight;
+            double maxHeight;
+        };
+        double height[2];
+    };
+    reduct_atom_t* alignContent;
+    reduct_atom_t* alignSelf;
+    reduct_atom_t* flexDirection;
+    reduct_atom_t* flexWrap;
+    reduct_atom_t* justifyContent;
+    union
+    {
+        struct
+        {
+            induct_flex_t flexBasis;
+            induct_flex_t flexGrow;
+            induct_flex_t flexShrink;
+        };
+        induct_flex_t flex[3];
+    };
+    union {
+        double gap[2];
+        struct
+        {
+            double rowGap;
+            double columnGap;
+        };
+    };
+    union {
+        struct
+        {
+            double marginLeft;
+            double marginTop;
+            double marginRight;
+            double marginBottom;
+        };
+        double margin[4];
+    };
+    union {
+        struct
+        {
+            double paddingLeft;
+            double paddingTop;
+            double paddingRight;
+            double paddingBottom;
+        };
+        double padding[4];
+    };
+    union {
         struct
         {
             induct_pixel_t borderColorLeft;
@@ -126,9 +192,9 @@ typedef struct
             induct_pixel_t borderColorRight;
             induct_pixel_t borderColorBottom;
         };
+        induct_pixel_t borderColor[4];
     };
     union {
-        double borderRadius[4];
         struct
         {
             double borderRadiusTopLeft;
@@ -136,9 +202,9 @@ typedef struct
             double borderRadiusBottomRight;
             double borderRadiusBottomLeft;
         };
+        double borderRadius[4];
     };
     union {
-        double borderWidth[4];
         struct
         {
             double borderWidthLeft;
@@ -146,37 +212,94 @@ typedef struct
             double borderWidthRight;
             double borderWidthBottom;
         };
+        double borderWidth[4];
     };
     induct_pixel_t background;
 } induct_widget_props_t;
 
 /**
- * @brief Widget rule structure.
- * @struct induct_widget_rule_t
+ * @brief Widget tree context structure.
+ * @struct induct_widget_ctx_t
  */
-typedef struct
+typedef struct induct_widget_ctx
 {
-    induct_widget_condition_t condition;
-    induct_widget_overrides_t overrides; ///< Bitmask specifying which properties are overridden by this rule.
-    induct_widget_props_t props;
-    clock_t startTime;             ///< Time when the rule was last applied, used for animations.
-    clock_t endTime;               ///< Time when the rule was last removed, used for animations.
-    clock_t duration;              ///< Transition duration.
-    induct_widget_easing_t easing; ///< Easing function to use for the transition.
-} induct_widget_rule_t;
+    reduct_t* reduct;
+    reduct_atom_t* row;
+    reduct_atom_t* rowReverse;
+    reduct_atom_t* column;
+    reduct_atom_t* columnReverse;
+    reduct_atom_t* nowrap;
+    reduct_atom_t* wrap;
+    reduct_atom_t* wrapReverse;
+    reduct_atom_t* flexStart;
+    reduct_atom_t* flexEnd;
+    reduct_atom_t* center;
+    reduct_atom_t* baseline;
+    reduct_atom_t* spaceBetween;
+    reduct_atom_t* spaceAround;
+    reduct_atom_t* stretch;
+} induct_widget_ctx_t;
 
 /**
  * @brief Widget structure.
  * @struct induct_widget_t
  */
-typedef struct
+typedef struct induct_widget
 {
+    reduct_atom_t* id;
     induct_widget_condition_t condition;
-    induct_widget_props_t normal;
-    induct_widget_rule_t* rules;
-    size_t ruleCount;
-    size_t ruleCapacity;
+    induct_widget_props_t props;
+    struct induct_widget* parent;
+    struct induct_widget* next;        ///< Next widget in the siblings linked list.
+    struct induct_widget* children;    ///< Head of the children linked list.
+    struct induct_widget* childrenTail; ///< Tail of the children linked list.
+    induct_widget_ctx_t* ctx;
 } induct_widget_t;
+
+/**
+ * @brief Allocate and initialize a new widget.
+ *
+ * @warning The widget will not be collected by the garbage collector and must be manually freed.
+
+ * @param reduct Pointer to the Reduct structure.
+ * @param parent Pointer to the parent widget, or `NULL` for a root widget with a new context.
+ * @return Pointer to the created widget.
+ */
+induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent);
+
+/**
+ * @brief Free a widget, all its children and resources.
+ *
+ * @param widget Pointer to the `induct_widget_t` to free.
+ */
+void induct_widget_free(induct_widget_t* widget);
+
+/**
+ * @brief Allocate a new child widget.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param widget Pointer to the `induct_widget_t`.
+ * @return Pointer to the newly created child widget.
+ */
+induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* parent);
+
+/**
+ * @brief Recursively render a widget tree asuming the root widget to be at the origin of the coordinate system.
+ *
+ * @param widget The root widget to draw.
+ * @param renderer The renderer instance.
+ * @param now Current clock time.
+ */
+void induct_widget_render(induct_widget_t* widget, induct_renderer_t* renderer, clock_t now);
+
+/**
+ * @brief Set the ID of a widget.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param widget Pointer to the `induct_widget_t`.
+ * @param id The new ID atom.
+ */
+void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* id);
 
 /**
  * @brief Get the current effective properties of a widget.
@@ -186,6 +309,15 @@ typedef struct
  * @param now The current time in clock ticks.
  */
 void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, clock_t now);
+
+/**
+ * @brief Set the properties of a widget.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param widget Pointer to the `induct_widget_t`.
+ * @param props The new normal properties.
+ */
+void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props);
 
 /** @} */
 

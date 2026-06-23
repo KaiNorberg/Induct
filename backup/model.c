@@ -59,7 +59,7 @@ void induct_model_init(induct_model_t* model, reduct_t* reduct)
     }
 }
 
-static inline induct_success_t induct_model_parse_widget(induct_model_t* model, induct_widget_t* widget, reduct_handle_t handle)
+static inline void induct_model_parse_widget(induct_model_t* model, induct_widget_t* widget, reduct_handle_t handle)
 {
 
 }
@@ -75,7 +75,7 @@ void induct_model_update_widget(induct_model_t* model, induct_widget_t* widget, 
     bool hasChanged = false;
 }
 
-induct_success_t induct_model_update(induct_model_t* model, reduct_handle_t view, reduct_handle_t state, induct_error_t* error)
+void induct_model_update(induct_model_t* model, reduct_handle_t view, reduct_handle_t state)
 {
     assert(model != NULL);
 

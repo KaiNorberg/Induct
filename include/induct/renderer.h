@@ -101,14 +101,11 @@ typedef struct induct_renderer_backend
     /**
      * @brief Create a new renderer instance.
      *
-     * @param backend The backend to use for the instance.
      * @param window The window associated with the renderer instance.
-     * @param out Output pointer where a pointer to the created renderer will be stored.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
+     * @param backend The backend to use for the instance.
+     * @return Pointer to the created renderer instance.
      */
-    induct_success_t (*create_instance)(struct induct_renderer_backend* backend, induct_window_t* window,
-        struct induct_renderer** out, induct_error_t* error);
+    struct induct_renderer* (*create_instance)(induct_window_t* window, struct induct_renderer_backend* backend);
     /**
      * @brief Destroy a renderer instance.
      *
@@ -122,12 +119,10 @@ typedef struct induct_renderer_backend
      * @param width The width of the texture.
      * @param height The height of the texture.
      * @param pixels The raw pixel data, can be `NULL`.
-     * @param out Output pointer where the ID of the created texture will be stored.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
+     * @return The ID of the created texture.
      */
-    induct_success_t (*create_texture)(struct induct_renderer* renderer, uint32_t width, uint32_t height,
-        const induct_pixel_t* pixels, induct_texture_t* out, induct_error_t* error);
+    induct_texture_t (*create_texture)(struct induct_renderer* renderer, uint32_t width, uint32_t height,
+        const induct_pixel_t* pixels);
     /**
      * @brief Destroy a texture.
      *
@@ -140,10 +135,8 @@ typedef struct induct_renderer_backend
      *
      * @param renderer The renderer instance.
      * @param texture The ID of the texture to use as a render target.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*push_target)(struct induct_renderer* renderer, induct_texture_t texture, induct_error_t* error);
+    void (*push_target)(struct induct_renderer* renderer, induct_texture_t texture);
     /**
      * @brief Pop a render target from the stack.
      *
@@ -158,10 +151,8 @@ typedef struct induct_renderer_backend
      *
      * @param renderer The renderer instance.
      * @param rect The clipping rectangle.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*push_clip)(struct induct_renderer* renderer, induct_rect_t rect, induct_error_t* error);
+    void (*push_clip)(struct induct_renderer* renderer, induct_rect_t rect);
     /**
      * @brief Pop a clipping rectangle from the stack.
      *
@@ -173,11 +164,8 @@ typedef struct induct_renderer_backend
      *
      * @param renderer The renderer instance.
      * @param mode The blend mode to push.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (
-        *push_blend_mode)(struct induct_renderer* renderer, induct_blend_mode_t mode, induct_error_t* error);
+    void (*push_blend_mode)(struct induct_renderer* renderer, induct_blend_mode_t mode);
     /**
      * @brief Pop a blend mode from the stack.
      *
@@ -188,18 +176,14 @@ typedef struct induct_renderer_backend
      * @brief Begin a new frame.
      *
      * @param renderer The renderer instance.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*begin_frame)(struct induct_renderer* renderer, induct_error_t* error);
+    void (*begin_frame)(struct induct_renderer* renderer);
     /**
      * @brief End the current frame.
      *
      * @param renderer The renderer instance.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*end_frame)(struct induct_renderer* renderer, induct_error_t* error);
+    void (*end_frame)(struct induct_renderer* renderer);
     /**
      * @brief Blit a texture to the window.
      *
@@ -207,22 +191,17 @@ typedef struct induct_renderer_backend
      * @param texture The ID of the texture to blit.
      * @param src The source rectangle within the texture.
      * @param dest The destination rectangle on the window.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*blit_to_window)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t src,
-        induct_rect_t dest, induct_error_t* error);
+    void (*blit_to_window)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t src,
+        induct_rect_t dest);
     /**
      * @brief Draw a rectangle with a specific color.
      *
      * @param renderer The renderer instance.
      * @param rect The rectangle to draw.
      * @param color The color to draw with.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (
-        *draw_rect)(struct induct_renderer* renderer, induct_rect_t rect, induct_pixel_t color, induct_error_t* error);
+    void (*draw_rect)(struct induct_renderer* renderer, induct_rect_t rect, induct_pixel_t color);
     /**
      * @brief Draw a rectangle border with a specific thickness and color.
      *
@@ -230,22 +209,17 @@ typedef struct induct_renderer_backend
      * @param rect The rectangle to outline.
      * @param thickness The thickness of the outline.
      * @param color The color to draw with.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*draw_rect_border)(struct induct_renderer* renderer, induct_rect_t rect, double thickness,
-        induct_pixel_t color, induct_error_t* error);
+    void (*draw_rect_border)(struct induct_renderer* renderer, induct_rect_t rect, double thickness,
+        induct_pixel_t color);
     /**
      * @brief Draw a box with a background and rounded border.
      *
      * @param renderer The renderer instance.
      * @param rect The rectangle defining the box's outer bounds.
      * @param box The box properties.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*draw_box)(struct induct_renderer* renderer, induct_rect_t rect, const induct_box_t* box,
-        induct_error_t* error);
+    void (*draw_box)(struct induct_renderer* renderer, induct_rect_t rect, const induct_box_t* box);
     /**
      * @brief Draw a line between two points.
      *
@@ -256,11 +230,9 @@ typedef struct induct_renderer_backend
      * @param y2 The y-coordinate of the end point.
      * @param thickness The thickness of the line.
      * @param color The color to draw with.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*draw_line)(struct induct_renderer* renderer, double x1, double y1, double x2, double y2,
-        double thickness, induct_pixel_t color, induct_error_t* error);
+    void (*draw_line)(struct induct_renderer* renderer, double x1, double y1, double x2, double y2, double thickness,
+        induct_pixel_t color);
     /**
      * @brief Draw a circle.
      *
@@ -269,11 +241,8 @@ typedef struct induct_renderer_backend
      * @param y The y-coordinate of the center.
      * @param radius The radius of the circle.
      * @param color The color to draw with.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*draw_circle)(struct induct_renderer* renderer, double x, double y, double radius,
-        induct_pixel_t color, induct_error_t* error);
+    void (*draw_circle)(struct induct_renderer* renderer, double x, double y, double radius, induct_pixel_t color);
     /**
      * @brief Draw a circle border.
      *
@@ -283,11 +252,9 @@ typedef struct induct_renderer_backend
      * @param radius The radius of the circle.
      * @param thickness The thickness of the border.
      * @param color The color to draw with.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*draw_circle_border)(struct induct_renderer* renderer, double x, double y, double radius,
-        double thickness, induct_pixel_t color, induct_error_t* error);
+    void (*draw_circle_border)(struct induct_renderer* renderer, double x, double y, double radius, double thickness,
+        induct_pixel_t color);
     /**
      * @brief Draw a texture to a destination rectangle.
      *
@@ -296,33 +263,28 @@ typedef struct induct_renderer_backend
      * @param src The source rectangle within the texture.
      * @param texture The ID of the backend-specific texture.
      * @param tint The color to tint the texture with, if `INDUCT_PIXEL_WHITE` no tint is applied.
-     * @param error Output pointer to store errors.
-     * @return On success, `true`. On failure, `false` and an error is stored in `error`.
      */
-    induct_success_t (*draw_texture)(struct induct_renderer* renderer, induct_rect_t dest, induct_rect_t src,
-        induct_texture_t texture, induct_pixel_t tint, induct_error_t* error);
+    void (*draw_texture)(struct induct_renderer* renderer, induct_rect_t dest, induct_rect_t src,
+        induct_texture_t texture, induct_pixel_t tint);
 } induct_renderer_backend_t;
 
 /**
  * @brief Register a new renderer backend.
  *
  * @param backend The backend to register.
- * @param error Output pointer to store errors.
- * @return On success, `true`. On failure, `false` and an error is stored in `error`.
  */
-induct_success_t induct_renderer_register(induct_renderer_backend_t* backend, induct_error_t* error);
+void induct_renderer_register(induct_renderer_backend_t* backend);
 
 /**
  * @brief Allocate and initialize a new renderer instance using a specific backend.
  *
- * @param name The name of the backend to use.
+ * @warning The renderer will not be collected by the garbage collector and must be manually freed.
+ *
  * @param window The window associated with the renderer.
- * @param out Output pointer where a pointer to the created renderer will be stored.
- * @param error Output pointer to store errors.
- * @return On success, `true`. On failure, `false` and an error is stored in `error`.
+ * @param name The name of the backend to use.
+ * @return Pointer to the created renderer.
  */
-induct_success_t induct_renderer_new(const char* name, induct_window_t* window, induct_renderer_t** out,
-    induct_error_t* error);
+induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name);
 
 /**
  * @brief Deallocate and deinitialize a renderer instance.
@@ -331,10 +293,10 @@ induct_success_t induct_renderer_new(const char* name, induct_window_t* window, 
  */
 void induct_renderer_free(induct_renderer_t* renderer);
 
-static inline induct_success_t induct_renderer_create_texture(induct_renderer_t* renderer, uint32_t width,
-    uint32_t height, const induct_pixel_t* pixels, induct_texture_t* out, induct_error_t* error)
+static inline induct_texture_t induct_renderer_create_texture(induct_renderer_t* renderer, uint32_t width,
+    uint32_t height, const induct_pixel_t* pixels)
 {
-    return renderer->backend->create_texture(renderer, width, height, pixels, out, error);
+    return renderer->backend->create_texture(renderer, width, height, pixels);
 }
 
 static inline void induct_renderer_destroy_texture(induct_renderer_t* renderer, induct_texture_t texture)
@@ -342,10 +304,9 @@ static inline void induct_renderer_destroy_texture(induct_renderer_t* renderer, 
     renderer->backend->destroy_texture(renderer, texture);
 }
 
-static inline induct_success_t induct_renderer_push_target(induct_renderer_t* renderer, induct_texture_t texture,
-    induct_error_t* error)
+static inline void induct_renderer_push_target(induct_renderer_t* renderer, induct_texture_t texture)
 {
-    return renderer->backend->push_target(renderer, texture, error);
+    return renderer->backend->push_target(renderer, texture);
 }
 
 static inline void induct_renderer_pop_target(induct_renderer_t* renderer)
@@ -353,10 +314,9 @@ static inline void induct_renderer_pop_target(induct_renderer_t* renderer)
     renderer->backend->pop_target(renderer);
 }
 
-static inline induct_success_t induct_renderer_push_clip(induct_renderer_t* renderer, induct_rect_t rect,
-    induct_error_t* error)
+static inline void induct_renderer_push_clip(induct_renderer_t* renderer, induct_rect_t rect)
 {
-    return renderer->backend->push_clip(renderer, rect, error);
+    return renderer->backend->push_clip(renderer, rect);
 }
 
 static inline void induct_renderer_pop_clip(induct_renderer_t* renderer)
@@ -364,10 +324,9 @@ static inline void induct_renderer_pop_clip(induct_renderer_t* renderer)
     renderer->backend->pop_clip(renderer);
 }
 
-static inline induct_success_t induct_renderer_push_blend_mode(induct_renderer_t* renderer, induct_blend_mode_t mode,
-    induct_error_t* error)
+static inline void induct_renderer_push_blend_mode(induct_renderer_t* renderer, induct_blend_mode_t mode)
 {
-    return renderer->backend->push_blend_mode(renderer, mode, error);
+    return renderer->backend->push_blend_mode(renderer, mode);
 }
 
 static inline void induct_renderer_pop_blend_mode(induct_renderer_t* renderer)
@@ -375,62 +334,60 @@ static inline void induct_renderer_pop_blend_mode(induct_renderer_t* renderer)
     renderer->backend->pop_blend_mode(renderer);
 }
 
-static inline induct_success_t induct_renderer_begin_frame(induct_renderer_t* renderer, induct_error_t* error)
+static inline void induct_renderer_begin_frame(induct_renderer_t* renderer)
 {
-    return renderer->backend->begin_frame(renderer, error);
+    return renderer->backend->begin_frame(renderer);
 }
 
-static inline induct_success_t induct_renderer_end_frame(induct_renderer_t* renderer, induct_error_t* error)
+static inline void induct_renderer_end_frame(induct_renderer_t* renderer)
 {
-    return renderer->backend->end_frame(renderer, error);
+    return renderer->backend->end_frame(renderer);
 }
 
-static inline induct_success_t induct_renderer_blit_to_window(induct_renderer_t* renderer, induct_texture_t texture,
-    induct_rect_t src, induct_rect_t dest, induct_error_t* error)
+static inline void induct_renderer_blit_to_window(induct_renderer_t* renderer, induct_texture_t texture,
+    induct_rect_t src, induct_rect_t dest)
 {
-    return renderer->backend->blit_to_window(renderer, texture, src, dest, error);
+    return renderer->backend->blit_to_window(renderer, texture, src, dest);
 }
 
-static inline induct_success_t induct_renderer_draw_rect(induct_renderer_t* renderer, induct_rect_t rect,
-    induct_pixel_t color, induct_error_t* error)
+static inline void induct_renderer_draw_rect(induct_renderer_t* renderer, induct_rect_t rect, induct_pixel_t color)
 {
-    return renderer->backend->draw_rect(renderer, rect, color, error);
+    return renderer->backend->draw_rect(renderer, rect, color);
 }
 
-static inline induct_success_t induct_renderer_draw_rect_border(induct_renderer_t* renderer, induct_rect_t rect,
-    double thickness, induct_pixel_t color, induct_error_t* error)
+static inline void induct_renderer_draw_rect_border(induct_renderer_t* renderer, induct_rect_t rect, double thickness,
+    induct_pixel_t color)
 {
-    return renderer->backend->draw_rect_border(renderer, rect, thickness, color, error);
+    return renderer->backend->draw_rect_border(renderer, rect, thickness, color);
 }
 
-static inline induct_success_t induct_renderer_draw_box(induct_renderer_t* renderer, induct_rect_t rect,
-    const induct_box_t* box, induct_error_t* error)
+static inline void induct_renderer_draw_box(induct_renderer_t* renderer, induct_rect_t rect, const induct_box_t* box)
 {
-    return renderer->backend->draw_box(renderer, rect, box, error);
+    return renderer->backend->draw_box(renderer, rect, box);
 }
 
-static inline induct_success_t induct_renderer_draw_line(induct_renderer_t* renderer, double x1, double y1, double x2,
-    double y2, double thickness, induct_pixel_t color, induct_error_t* error)
+static inline void induct_renderer_draw_line(induct_renderer_t* renderer, double x1, double y1, double x2, double y2,
+    double thickness, induct_pixel_t color)
 {
-    return renderer->backend->draw_line(renderer, x1, y1, x2, y2, thickness, color, error);
+    return renderer->backend->draw_line(renderer, x1, y1, x2, y2, thickness, color);
 }
 
-static inline induct_success_t induct_renderer_draw_circle(induct_renderer_t* renderer, double x, double y,
-    double radius, induct_pixel_t color, induct_error_t* error)
+static inline void induct_renderer_draw_circle(induct_renderer_t* renderer, double x, double y, double radius,
+    induct_pixel_t color)
 {
-    return renderer->backend->draw_circle(renderer, x, y, radius, color, error);
+    return renderer->backend->draw_circle(renderer, x, y, radius, color);
 }
 
-static inline induct_success_t induct_renderer_draw_circle_border(induct_renderer_t* renderer, double x, double y,
-    double radius, double thickness, induct_pixel_t color, induct_error_t* error)
+static inline void induct_renderer_draw_circle_border(induct_renderer_t* renderer, double x, double y, double radius,
+    double thickness, induct_pixel_t color)
 {
-    return renderer->backend->draw_circle_border(renderer, x, y, radius, thickness, color, error);
+    return renderer->backend->draw_circle_border(renderer, x, y, radius, thickness, color);
 }
 
-static inline induct_success_t induct_renderer_draw_texture(induct_renderer_t* renderer, induct_rect_t dest,
-    induct_rect_t src, induct_texture_t texture, induct_pixel_t tint, induct_error_t* error)
+static inline void induct_renderer_draw_texture(induct_renderer_t* renderer, induct_rect_t dest, induct_rect_t src,
+    induct_texture_t texture, induct_pixel_t tint)
 {
-    return renderer->backend->draw_texture(renderer, dest, src, texture, tint, error);
+    return renderer->backend->draw_texture(renderer, dest, src, texture, tint);
 }
 
 /** @} */

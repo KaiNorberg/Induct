@@ -33,11 +33,13 @@ set(INDUCT_SOURCES
     src/window.c
     src/renderer_software.c
     src/renderer.c
+    src/widget.c
+    src/view.c
 )
 
 add_library(induct SHARED ${INDUCT_SOURCES})
 
-set_target_properties(induct PROPERTIES 
+set_target_properties(induct PROPERTIES
     OUTPUT_NAME "induct.rdt"
     PREFIX ""
 )
