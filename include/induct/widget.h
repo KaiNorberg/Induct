@@ -10,30 +10,11 @@
  * @brief Widgets
  * @defgroup widget Widgets
  *
- * A widget is a set of properties
- *
- * ## Formatting
- *
- * The formatting system is inspired by the visual formatting of CSS, heavily leaning on their Box Model
- * and "Flexible Box" display system.
- *
- * As such, the system described below ought to be familiar to anyone unfortunate enough to have worked on web based
- * frontends.
- *
- * @see [https://www.w3.org/TR/css-2026/#fairly-stable](W3 CSS Snapshot 2026)
- *
- * ## Box Model
- *
- * All widgets are represented as rectangular boxes. The box model consists of several layers, each layer containing the
- * next:
- *
- * - **Margin**: A transparent outer layer, providing space between the widget and its neighbors, only the margin can be
- * a negative size.
- * - **Border**: A drawn region around the padding and content.
- * - **Padding**: Space between the border and the content, is still considered part of the widget's background.
- * - **Content**: The actual content of the widget (e.g., text, image, or child widgets).
- *
- * @see [https://www.w3.org/TR/css-box-3/](W3 CSS Box 3)
+ * A widget is a set of properties that define how a rectangular region of the screen should be drawn, and how a user may interact with said rectangular region.
+ * 
+ * @see view
+ * @see format
+ * @see renderer
  *
  * @{
  */
@@ -238,6 +219,7 @@ typedef struct induct_widget_ctx
     reduct_atom_t* spaceBetween;
     reduct_atom_t* spaceAround;
     reduct_atom_t* stretch;
+    reduct_atom_t* widget;
 } induct_widget_ctx_t;
 
 /**
@@ -247,12 +229,13 @@ typedef struct induct_widget_ctx
 typedef struct induct_widget
 {
     reduct_atom_t* id;
+    induct_rect_t layout; ///< The box of the widget computed by `induct_format_layout()`.
     induct_widget_condition_t condition;
     induct_widget_props_t props;
     struct induct_widget* parent;
-    struct induct_widget* next;        ///< Next widget in the siblings linked list.
-    struct induct_widget* children;    ///< Head of the children linked list.
-    struct induct_widget* childrenTail; ///< Tail of the children linked list.
+    struct induct_widget* sibling;
+    struct induct_widget* children;   
+    struct induct_widget* childrenTail;
     induct_widget_ctx_t* ctx;
 } induct_widget_t;
 
@@ -282,15 +265,6 @@ void induct_widget_free(induct_widget_t* widget);
  * @return Pointer to the newly created child widget.
  */
 induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* parent);
-
-/**
- * @brief Recursively render a widget tree asuming the root widget to be at the origin of the coordinate system.
- *
- * @param widget The root widget to draw.
- * @param renderer The renderer instance.
- * @param now Current clock time.
- */
-void induct_widget_render(induct_widget_t* widget, induct_renderer_t* renderer, clock_t now);
 
 /**
  * @brief Set the ID of a widget.

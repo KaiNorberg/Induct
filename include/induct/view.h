@@ -12,7 +12,7 @@
  * @brief View Function
  * @defgroup View View
  *
- * The widget tree, or "model" is a hierarchical structure of widgets returned by the applications "view" function.
+ * The widget tree, or "model" is a hierarchical structure of widgets produced by the applications "view" function.
  *
  * The view is expected to be pure, meaning it ought to return the same model for the same provided state.
  *
@@ -25,37 +25,37 @@
  * )))
  * ```
  *
- * Event handlers within the model also take in the current state and return the new state.
+ * Event handlers within the model take in the current state and return the new state.
  *
  * ---
  *
  * ## UI State
  *
- * The state itself is user-defined, but will always contain a "ui" key, which contains the following global state.
+ * The state itself is user-defined, but will always contain some Induct defined values whose keys always start with the "ui-" prefix, as such that prefix should be considered reserved.
  *
  * Included below is a list of all global UI state keys.
  *
- * ### hover-id
+ * ### ui-hover-id
  *
  * The ID of the widget currently under the mouse cursor.
  *
- * ### focus-id
+ * ### ui-focus-id
  *
  * The ID of the widget that currently has keyboard focus.
  *
- * ### active-id
+ * ### ui-active-id
  *
  * The ID of the widget currently being interacted with (e.g., a button being held down).
  *
- * ### mouse-x
+ * ### ui-mouse-x
  *
  * The current X coordinate of the mouse relative to the window.
  *
- * ### mouse-y
+ * ### ui-mouse-y
  *
  * The current Y coordinate of the mouse relative to the window.
  *
- * ### mouse-pressed
+ * ### ui-mouse-pressed
  *
  * A boolean indicating if the primary mouse button is currently pressed.
  *

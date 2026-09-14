@@ -52,7 +52,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
             induct_renderer_push_target(renderer, texture);
 
-            induct_widget_render(root, renderer, clock());
+            induct_renderer_render(renderer, root, clock());
 
             induct_renderer_pop_target(renderer);
 

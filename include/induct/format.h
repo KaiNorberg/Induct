@@ -6,6 +6,8 @@
 #include <assert.h>
 #include <stdbool.h>
 
+struct induct_widget;
+
 /**
  * @file format.h
  * @brief Visual Formatting
@@ -206,6 +208,17 @@ typedef int32_t induct_flex_t;
 #define INDUCT_FLEX_GROW_INITIAL 0   ///< Initial value for the flex grow property.
 #define INDUCT_FLEX_SHRINK_INITIAL 1 ///< Initial value for the flex shrink property.
 #define INDUCT_FLEX_BASIS_INITIAL 0  ///< Initial value for the flex basis property.
+
+/**
+ * @brief Layout the widget tree.
+ * 
+ * @see [https://www.w3.org/TR/css-flexbox-1/#layout-algorithm](
+W3 CSS Flexbox 1 Layout Algorithm)
+ * 
+ * @param widget The root widget to layout.
+ * @param now The current time, used for animations and transitions.
+ */
+void induct_format_layout(struct induct_widget* widget, clock_t now);
 
 /** @} */
 

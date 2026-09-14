@@ -21,7 +21,7 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
     }
     else
     {
-        parent->childrenTail->next = child;
+        parent->childrenTail->sibling = child;
     }
     parent->childrenTail = child;
 
@@ -36,7 +36,7 @@ static inline void induct_widget_free_child(induct_widget_t* child)
     while (current != NULL && current != child)
     {
         prev = current;
-        current = current->next;
+        current = current->sibling;
     }
 
     if (current == NULL)
@@ -46,11 +46,11 @@ static inline void induct_widget_free_child(induct_widget_t* child)
 
     if (prev == NULL)
     {
-        child->parent->children = child->next;
+        child->parent->children = child->sibling;
     }
     else
     {
-        prev->next = child->next;
+        prev->sibling = child->sibling;
     }
 
     if (child->parent->childrenTail == child)
@@ -61,6 +61,9 @@ static inline void induct_widget_free_child(induct_widget_t* child)
 
 static inline void induct_widget_props_retain(reduct_t* reduct, induct_widget_props_t* props)
 {
+    assert(reduct != NULL);
+    assert(props != NULL);
+
     reduct_atom_retain(reduct, props->alignContent);
     reduct_atom_retain(reduct, props->alignSelf);
     reduct_atom_retain(reduct, props->flexDirection);
@@ -70,6 +73,9 @@ static inline void induct_widget_props_retain(reduct_t* reduct, induct_widget_pr
 
 static inline void induct_widget_props_release(reduct_t* reduct, induct_widget_props_t* props)
 {
+    assert(reduct != NULL);
+    assert(props != NULL);
+
     reduct_atom_release(reduct, props->alignContent);
     reduct_atom_release(reduct, props->alignSelf);
     reduct_atom_release(reduct, props->flexDirection);
@@ -96,6 +102,7 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         free(widget);
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
+    widget->ctx->reduct = reduct;
 
     reduct_error_t error = REDUCT_ERROR();
     REDUCT_ERROR_TRY(reduct, &error)
@@ -114,6 +121,7 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         widget->ctx->spaceBetween = reduct_atom_lookup(reduct, "space-between", 14, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->spaceAround = reduct_atom_lookup(reduct, "space-around", 13, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->stretch = reduct_atom_lookup(reduct, "stretch", 8, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->widget = reduct_atom_lookup(reduct, "widget", 6, REDUCT_ATOM_LOOKUP_QUOTED);
 
         reduct_atom_retain(reduct, widget->ctx->row);
         reduct_atom_retain(reduct, widget->ctx->rowReverse);
@@ -129,6 +137,7 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         reduct_atom_retain(reduct, widget->ctx->spaceBetween);
         reduct_atom_retain(reduct, widget->ctx->spaceAround);
         reduct_atom_retain(reduct, widget->ctx->stretch);
+        reduct_atom_retain(reduct, widget->ctx->widget);
     }
 
     if (!REDUCT_ERROR_SUCCESS(&error))
@@ -148,6 +157,9 @@ void induct_widget_free(induct_widget_t* widget)
         return;
     }
 
+    assert(widget->ctx != NULL);
+    assert(widget->ctx->reduct != NULL);
+
     reduct_atom_release(widget->ctx->reduct, widget->id);
 
     induct_widget_props_release(widget->ctx->reduct, &widget->props);
@@ -155,7 +167,7 @@ void induct_widget_free(induct_widget_t* widget)
     induct_widget_t* child = widget->children;
     while (child != NULL)
     {
-        induct_widget_t* next = child->next;
+        induct_widget_t* next = child->sibling;
         induct_widget_free(child);
         child = next;
     }
@@ -181,7 +193,8 @@ void induct_widget_free(induct_widget_t* widget)
     reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceBetween);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceAround);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->stretch);
-
+    reduct_atom_release(widget->ctx->reduct, widget->ctx->widget);
+    
     free(widget->ctx);
     free(widget);
 }
@@ -395,43 +408,13 @@ void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out
     }*/
 }
 
-void induct_widget_render(induct_widget_t* widget, induct_renderer_t* renderer, clock_t now)
-{
-    REDUCT_UNUSED(renderer);
-    REDUCT_UNUSED(now);
-
-    if (widget == NULL)
-    {
-        return;
-    }
-
-    induct_widget_props_t props;
-    induct_widget_get_props(widget, &props, now);
-
-    induct_box_t box;
-    memcpy(box.borderColor, props.borderColor, sizeof(box.borderColor));
-    memcpy(box.borderRadius, props.borderRadius, sizeof(box.borderRadius));
-    memcpy(box.borderWidth, props.borderWidth, sizeof(box.borderWidth));
-    box.background = props.background;
-
-    induct_rect_t bounds = INDUCT_RECT(0, 0, 100, 100);
-
-    induct_renderer_draw_box(renderer, bounds, &box);
-
-    induct_widget_t* child = widget->children;
-    while (child != NULL)
-    {
-        induct_widget_render(child, renderer, now);
-        child = child->next;
-    }
-}
-
 void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* id)
 {
     if (widget == NULL)
     {
         return;
     }
+    
     reduct_atom_release(reduct, widget->id);
     widget->id = id;
     reduct_atom_retain(reduct, widget->id);

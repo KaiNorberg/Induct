@@ -57,29 +57,29 @@
 (def button-border-width 1)
 (def button-border-color base03)
 
-(def hstack (lambda (*props)
-    (def style (list
+(def hstack (lambda (*children)
+    (list
         ("direction" "row")
-    ))
-    (merge style props)
+        ("children" children)
+    )
 ))
 
-(def vstack (lambda (*props)
-    (def style (list
+(def vstack (lambda (*children)
+    (list
         ("direction" "column")
-    ))
-    (merge style props)
+        ("children" children)
+    )
 ))
 
-(def button (lambda (*props)
+(def button (lambda (state *props)
     (def style (list
-        /*("background" (lambda (state)
-            (cond
-                ({state.ui.active-id == props.id} button-active-color)
-                ({state.ui.hover-id  == props.id} button-hover-color)
-                (true button-background-color)
+        ("background"
+            (match props.id
+                (state.ui-active-id button-active-color)
+                (state.ui-hover-id  button-hover-color)
+                button-background-color
             )
-        ))*/
+        )
         ("radius"       button-radius)
         ("border-width" button-border-width)
         ("border-color" button-border-color)
@@ -88,13 +88,13 @@
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
 
-        ("children"
+        ("children" (list
             (list
                 ("type"         "text")
                 ("content" props.label)
                 ("color"   button-text-color)
             )
-        )
+        ))
     ))
     (merge style props)
 ))
@@ -120,7 +120,8 @@
     ("height"   600)
 ))
 
-(
+(list
+    ("app" induct.app)
     ("base00" base00)
     ("base01" base01)
     ("base02" base02)

@@ -29,6 +29,7 @@ if(ipo_supported)
 endif()
 
 set(INDUCT_SOURCES
+    src/format.c
     src/main.c
     src/window.c
     src/renderer_software.c

@@ -1,34 +1,33 @@
-(def config (
+(def induct (import "style/induct.rdt"))
+
+(def config (merge default-config (
     ("surface"  "window")
     ("renderer" "software")
     ("title"    "Counter")
     ("width"    400)
     ("height"   300)
-))
+)))
 
 (def state (
     ("counter" 0)
 ))
 
 (def view (lambda (state)
-    (def induct (import "style/induct.rdt"))
     (induct.hstack
-        ("children"
-            (induct.text                
-                ("content" state.counter)
-            )
-            (induct.button 
-                ("id" "decrement-button")
-                ("label" "-")
-                ("on-click" (lambda (state) (update-in state "counter" (- state.counter 1))))
-            )
-            (induct.button
-                ("id" "increment-button")
-                ("label" "+")
-                ("on-click" (lambda (state) (update-in state "counter" (+ state.counter 1))))
-            )
+        (induct.text
+            ("content" state.counter)
+        )
+        (induct.button state
+            ("id" "decrement-button")
+            ("label" "-")
+            ("on-click" (lambda (state) (update-in state "counter" (- state.counter 1))))
+        )
+        (induct.button state
+            ("id" "increment-button")
+            ("label" "+")
+            ("on-click" (lambda (state) (update-in state "counter" (+ state.counter 1))))
         )
     )
 ))
 
-//(induct.app config state view)
+(induct.app config state view)

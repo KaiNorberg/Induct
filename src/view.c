@@ -60,6 +60,7 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("border-width-bottom", induct_widget_raw_t, props.borderWidthBottom, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("border-width", induct_widget_raw_t, props.borderWidth, FLOAT),
         REDUCT_SCHEMA_FIELD("background", induct_widget_raw_t, props.background.argb, UINT),
+        REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, LIST)
     };
 
     return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
@@ -103,17 +104,17 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
 {
     /// @todo Optimize
 
-    induct_widget_raw_t normalRaw;
-    induct_view_parse(reduct, widget, handle, &normalRaw);
+    induct_widget_raw_t newProps;
+    induct_view_parse(reduct, widget, handle, &newProps);
 
-    if (widget->id != normalRaw.id || memcmp(&widget->props, &normalRaw.props, sizeof(induct_widget_props_t)) != 0)
+    if (widget->id != newProps.id || memcmp(&widget->props, &newProps.props, sizeof(induct_widget_props_t)) != 0)
     {
-        induct_widget_set_id(reduct, widget, normalRaw.id);
-        induct_widget_set_props(reduct, widget, &normalRaw.props);
+        induct_widget_set_id(reduct, widget, newProps.id);
+        induct_widget_set_props(reduct, widget, &newProps.props);
     }
 
-    size_t childCount = normalRaw.children != NULL ? normalRaw.children->length : 0;
-
+    size_t childCount = newProps.children != NULL ? newProps.children->length : 0;
+    
     induct_widget_t* currentChild = widget->children;
     induct_widget_t* nextChild;
     for (size_t i = 0; i < childCount; i++)
@@ -122,14 +123,14 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
         {
             currentChild = induct_widget_new_child(reduct, widget);
         }
-        nextChild = currentChild->next;
-        induct_view_update(reduct, normalRaw.children->handles[i], currentChild);
+        nextChild = currentChild->sibling;
+        induct_view_update(reduct, newProps.children->handles[i], currentChild);
         currentChild = nextChild;
     }
 
     while (currentChild != NULL)
     {
-        nextChild = currentChild->next;
+        nextChild = currentChild->sibling;
         induct_widget_free(currentChild);
         currentChild = nextChild;
     }
