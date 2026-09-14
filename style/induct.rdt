@@ -83,8 +83,8 @@
         ("radius"       button-radius)
         ("border-width" button-border-width)
         ("border-color" button-border-color)
-        ("align"        "center")
-        ("justify"      "center")
+        ("align-self"        "center")
+        ("justify-content"   "center")
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
 
@@ -104,8 +104,8 @@
         ("radius"       button-radius)
         ("border-width" button-border-width)
         ("border-color" button-border-color)
-        ("align"        "center")
-        ("justify"      "center")
+        ("align-self"        "center")
+        ("justify-content"   "center")
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
     ))

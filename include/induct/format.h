@@ -90,14 +90,17 @@ typedef struct induct_spacing
  * @brief Display modes for widgets.
  * @enum induct_display_t
  *
+ * A display mode of `INDUCT_DISPLAY_NONE` causes the widget and its subtree to be skipped by the layout and
+ * rendering system, as if it was not present. Zero-initialized properties default to `INDUCT_DISPLAY_FLEX`.
+ *
  * @see [https://www.w3.org/TR/css-display-4](W3 CSS Display 4)
  */
 typedef enum induct_display
 {
-    INDUCT_DISPLAY_NONE,
     INDUCT_DISPLAY_FLEX,
     INDUCT_DISPLAY_GRID,
-    INDUCT_DISPLAY_INITIAL = INDUCT_DISPLAY_NONE,
+    INDUCT_DISPLAY_NONE,
+    INDUCT_DISPLAY_INITIAL = INDUCT_DISPLAY_FLEX,
 } induct_display_t;
 
 /**
@@ -207,18 +210,24 @@ typedef int32_t induct_flex_t;
 
 #define INDUCT_FLEX_GROW_INITIAL 0   ///< Initial value for the flex grow property.
 #define INDUCT_FLEX_SHRINK_INITIAL 1 ///< Initial value for the flex shrink property.
-#define INDUCT_FLEX_BASIS_INITIAL 0  ///< Initial value for the flex basis property.
+
+/**
+ * @brief Sentinel for an 'auto' flex basis, resolving the flex base size from the content of the widget.
+ */
+#define INDUCT_FLEX_BASIS_AUTO ((induct_flex_t)(-1))
+#define INDUCT_FLEX_BASIS_INITIAL INDUCT_FLEX_BASIS_AUTO ///< Initial value for the flex basis property.
 
 /**
  * @brief Layout the widget tree.
  * 
- * @see [https://www.w3.org/TR/css-flexbox-1/#layout-algorithm](
-W3 CSS Flexbox 1 Layout Algorithm)
+ * @see [https://www.w3.org/TR/css-flexbox-1/#layout-algorithm](W3 CSS Flexbox 1 Layout Algorithm)
  * 
  * @param widget The root widget to layout.
+ * @param viewportWidth The total available width for the root widget.
+ * @param viewportHeight The total available height for the root widget.
  * @param now The current time, used for animations and transitions.
  */
-void induct_format_layout(struct induct_widget* widget, clock_t now);
+void induct_format_layout(struct induct_widget* widget, double viewportWidth, double viewportHeight, clock_t now);
 
 /** @} */
 

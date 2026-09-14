@@ -59,30 +59,6 @@ static inline void induct_widget_free_child(induct_widget_t* child)
     }
 }
 
-static inline void induct_widget_props_retain(reduct_t* reduct, induct_widget_props_t* props)
-{
-    assert(reduct != NULL);
-    assert(props != NULL);
-
-    reduct_atom_retain(reduct, props->alignContent);
-    reduct_atom_retain(reduct, props->alignSelf);
-    reduct_atom_retain(reduct, props->flexDirection);
-    reduct_atom_retain(reduct, props->flexWrap);
-    reduct_atom_retain(reduct, props->justifyContent);
-}
-
-static inline void induct_widget_props_release(reduct_t* reduct, induct_widget_props_t* props)
-{
-    assert(reduct != NULL);
-    assert(props != NULL);
-
-    reduct_atom_release(reduct, props->alignContent);
-    reduct_atom_release(reduct, props->alignSelf);
-    reduct_atom_release(reduct, props->flexDirection);
-    reduct_atom_release(reduct, props->flexWrap);
-    reduct_atom_release(reduct, props->justifyContent);
-}
-
 induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
 {
     if (parent != NULL)
@@ -116,11 +92,14 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         widget->ctx->wrapReverse = reduct_atom_lookup(reduct, "wrap-reverse", 13, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->flexStart = reduct_atom_lookup(reduct, "flex-start", 11, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->flexEnd = reduct_atom_lookup(reduct, "flex-end", 9, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->center = reduct_atom_lookup(reduct, "center", 7, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->center = reduct_atom_lookup(reduct, "center", 6, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->baseline = reduct_atom_lookup(reduct, "baseline", 9, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->spaceBetween = reduct_atom_lookup(reduct, "space-between", 14, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->spaceAround = reduct_atom_lookup(reduct, "space-around", 13, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->stretch = reduct_atom_lookup(reduct, "stretch", 8, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->none = reduct_atom_lookup(reduct, "none", 4, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->flex = reduct_atom_lookup(reduct, "flex", 4, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->grid = reduct_atom_lookup(reduct, "grid", 4, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->widget = reduct_atom_lookup(reduct, "widget", 6, REDUCT_ATOM_LOOKUP_QUOTED);
 
         reduct_atom_retain(reduct, widget->ctx->row);
@@ -137,6 +116,9 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         reduct_atom_retain(reduct, widget->ctx->spaceBetween);
         reduct_atom_retain(reduct, widget->ctx->spaceAround);
         reduct_atom_retain(reduct, widget->ctx->stretch);
+        reduct_atom_retain(reduct, widget->ctx->none);
+        reduct_atom_retain(reduct, widget->ctx->flex);
+        reduct_atom_retain(reduct, widget->ctx->grid);
         reduct_atom_retain(reduct, widget->ctx->widget);
     }
 
@@ -161,8 +143,6 @@ void induct_widget_free(induct_widget_t* widget)
     assert(widget->ctx->reduct != NULL);
 
     reduct_atom_release(widget->ctx->reduct, widget->id);
-
-    induct_widget_props_release(widget->ctx->reduct, &widget->props);
 
     induct_widget_t* child = widget->children;
     while (child != NULL)
@@ -193,6 +173,9 @@ void induct_widget_free(induct_widget_t* widget)
     reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceBetween);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceAround);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->stretch);
+    reduct_atom_release(widget->ctx->reduct, widget->ctx->none);
+    reduct_atom_release(widget->ctx->reduct, widget->ctx->flex);
+    reduct_atom_release(widget->ctx->reduct, widget->ctx->grid);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->widget);
     
     free(widget->ctx);
@@ -422,11 +405,12 @@ void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom
 
 void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props)
 {
+    REDUCT_UNUSED(reduct);
+
     if (widget == NULL)
     {
         return;
     }
-    induct_widget_props_release(reduct, &widget->props);
+
     memcpy(&widget->props, props, sizeof(induct_widget_props_t));
-    induct_widget_props_retain(reduct, &widget->props);
 }

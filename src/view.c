@@ -8,6 +8,12 @@
 typedef struct induct_widget_raw
 {
     reduct_atom_t* id;
+    reduct_atom_t* display;
+    reduct_atom_t* alignContent;
+    reduct_atom_t* alignSelf;
+    reduct_atom_t* flexDirection;
+    reduct_atom_t* flexWrap;
+    reduct_atom_t* justifyContent;
     reduct_list_t* children;
     induct_widget_props_t props;
 } induct_widget_raw_t;
@@ -22,11 +28,12 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("min-height", induct_widget_raw_t, props.minHeight, FLOAT),
         REDUCT_SCHEMA_FIELD("max-height", induct_widget_raw_t, props.maxHeight, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("height", induct_widget_raw_t, props.height, FLOAT),
-        REDUCT_SCHEMA_FIELD("align-content", induct_widget_raw_t, props.alignContent, ATOM),
-        REDUCT_SCHEMA_FIELD("align-self", induct_widget_raw_t, props.alignSelf, ATOM),
-        REDUCT_SCHEMA_FIELD("flex-direction", induct_widget_raw_t, props.flexDirection, ATOM),
-        REDUCT_SCHEMA_FIELD("flex-wrap", induct_widget_raw_t, props.flexWrap, ATOM),
-        REDUCT_SCHEMA_FIELD("justify-content", induct_widget_raw_t, props.justifyContent, ATOM),
+        REDUCT_SCHEMA_FIELD("display", induct_widget_raw_t, display, ATOM),
+        REDUCT_SCHEMA_FIELD("align-content", induct_widget_raw_t, alignContent, ATOM),
+        REDUCT_SCHEMA_FIELD("align-self", induct_widget_raw_t, alignSelf, ATOM),
+        REDUCT_SCHEMA_FIELD("flex-direction", induct_widget_raw_t, flexDirection, ATOM),
+        REDUCT_SCHEMA_FIELD("flex-wrap", induct_widget_raw_t, flexWrap, ATOM),
+        REDUCT_SCHEMA_FIELD("justify-content", induct_widget_raw_t, justifyContent, ATOM),
         REDUCT_SCHEMA_FIELD("flex-basis", induct_widget_raw_t, props.flexBasis, INT),
         REDUCT_SCHEMA_FIELD("flex-grow", induct_widget_raw_t, props.flexGrow, INT),
         REDUCT_SCHEMA_FIELD("flex-shrink", induct_widget_raw_t, props.flexShrink, INT),
@@ -66,6 +73,149 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
     return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
 }
 
+static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_raw_t* raw)
+{
+    assert(root != NULL);
+    assert(raw != NULL);
+
+    reduct_t* reduct = root->ctx->reduct;
+    induct_widget_ctx_t* ctx = root->ctx;
+
+    if (raw->display == ctx->none)
+    {
+        raw->props.display = INDUCT_DISPLAY_NONE;
+    }
+    else if (raw->display == ctx->flex)
+    {
+        raw->props.display = INDUCT_DISPLAY_FLEX;
+    }
+    else if (raw->display == ctx->grid)
+    {
+        raw->props.display = INDUCT_DISPLAY_GRID;
+    }
+    else if (raw->display != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'display'");
+    }
+
+    if (raw->flexDirection == ctx->row)
+    {
+        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_ROW;
+    }
+    else if (raw->flexDirection == ctx->rowReverse)
+    {
+        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_ROW_REVERSE;
+    }
+    else if (raw->flexDirection == ctx->column)
+    {
+        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_COLUMN;
+    }
+    else if (raw->flexDirection == ctx->columnReverse)
+    {
+        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_COLUMN_REVERSE;
+    }
+    else if (raw->flexDirection != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'flex-direction'");
+    }
+
+    if (raw->flexWrap == ctx->nowrap)
+    {
+        raw->props.flexWrap = INDUCT_FLEX_WRAP_NOWRAP;
+    }
+    else if (raw->flexWrap == ctx->wrap)
+    {
+        raw->props.flexWrap = INDUCT_FLEX_WRAP_WRAP;
+    }
+    else if (raw->flexWrap == ctx->wrapReverse)
+    {
+        raw->props.flexWrap = INDUCT_FLEX_WRAP_WRAP_REVERSE;
+    }
+    else if (raw->flexWrap != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'flex-wrap'");
+    }
+
+    if (raw->justifyContent == ctx->flexStart)
+    {
+        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_FLEX_START;
+    }
+    else if (raw->justifyContent == ctx->flexEnd)
+    {
+        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_FLEX_END;
+    }
+    else if (raw->justifyContent == ctx->center)
+    {
+        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_CENTER;
+    }
+    else if (raw->justifyContent == ctx->spaceBetween)
+    {
+        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_SPACE_BETWEEN;
+    }
+    else if (raw->justifyContent == ctx->spaceAround)
+    {
+        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_SPACE_AROUND;
+    }
+    else if (raw->justifyContent != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'justify-content'");
+    }
+
+    if (raw->alignContent == ctx->flexStart)
+    {
+        raw->props.alignContent = INDUCT_ALIGN_CONTENT_FLEX_START;
+    }
+    else if (raw->alignContent == ctx->flexEnd)
+    {
+        raw->props.alignContent = INDUCT_ALIGN_CONTENT_FLEX_END;
+    }
+    else if (raw->alignContent == ctx->center)
+    {
+        raw->props.alignContent = INDUCT_ALIGN_CONTENT_CENTER;
+    }
+    else if (raw->alignContent == ctx->spaceBetween)
+    {
+        raw->props.alignContent = INDUCT_ALIGN_CONTENT_SPACE_BETWEEN;
+    }
+    else if (raw->alignContent == ctx->spaceAround)
+    {
+        raw->props.alignContent = INDUCT_ALIGN_CONTENT_SPACE_AROUND;
+    }
+    else if (raw->alignContent == ctx->stretch)
+    {
+        raw->props.alignContent = INDUCT_ALIGN_CONTENT_STRETCH;
+    }
+    else if (raw->alignContent != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-content'");
+    }
+
+    if (raw->alignSelf == ctx->flexStart)
+    {
+        raw->props.alignSelf = INDUCT_ALIGN_SELF_FLEX_START;
+    }
+    else if (raw->alignSelf == ctx->flexEnd)
+    {
+        raw->props.alignSelf = INDUCT_ALIGN_SELF_FLEX_END;
+    }
+    else if (raw->alignSelf == ctx->center)
+    {
+        raw->props.alignSelf = INDUCT_ALIGN_SELF_CENTER;
+    }
+    else if (raw->alignSelf == ctx->baseline)
+    {
+        raw->props.alignSelf = INDUCT_ALIGN_SELF_BASELINE;
+    }
+    else if (raw->alignSelf == ctx->stretch)
+    {
+        raw->props.alignSelf = INDUCT_ALIGN_SELF_STRETCH;
+    }
+    else if (raw->alignSelf != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-self'");
+    }
+}
+
 static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, reduct_handle_t handle, induct_widget_raw_t* out)
 {
     assert(reduct != NULL);
@@ -88,16 +238,19 @@ static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, re
     out->props.maxWidth = DBL_MAX;
     out->props.minHeight = 0;
     out->props.maxHeight = DBL_MAX;
-    out->props.alignContent = root->ctx->stretch;
-    out->props.alignSelf = root->ctx->stretch;
-    out->props.flexDirection = root->ctx->row;
-    out->props.flexWrap = root->ctx->nowrap;
-    out->props.justifyContent = root->ctx->flexStart;
-    out->props.flexBasis = 0;
+    out->props.display = INDUCT_DISPLAY_INITIAL;
+    out->props.alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
+    out->props.alignSelf = INDUCT_ALIGN_SELF_INITIAL;
+    out->props.flexDirection = INDUCT_FLEX_DIRECTION_INITIAL;
+    out->props.flexWrap = INDUCT_FLEX_WRAP_INITIAL;
+    out->props.justifyContent = INDUCT_JUSTIFY_CONTENT_INITIAL;
+    out->props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
     out->props.flexGrow = 0;
     out->props.flexShrink = 1;
 
     reduct_schema_apply(reduct, schemaId, handle, out);
+
+    induct_view_parse_enums(root, out);
 }
 
 static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, induct_widget_t* widget)

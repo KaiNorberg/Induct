@@ -1,3 +1,4 @@
+#include <induct/format.h>
 #include <induct/widget.h>
 #include <reduct/handle.h>
 #include <reduct/reduct.h>
@@ -47,6 +48,11 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
             induct_window_poll_events(window, CLOCKS_PER_SEC * 10);
 
             induct_view_call(reduct, argv[2], argv[1], &root);
+
+            int32_t windowWidth;
+            int32_t windowHeight;
+            induct_window_get_size(window, &windowWidth, &windowHeight);
+            induct_format_layout(root, (double)windowWidth, (double)windowHeight, clock());
 
             induct_renderer_begin_frame(renderer);
 

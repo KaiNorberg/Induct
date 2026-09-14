@@ -122,11 +122,12 @@ typedef struct
         };
         double height[2];
     };
-    reduct_atom_t* alignContent;
-    reduct_atom_t* alignSelf;
-    reduct_atom_t* flexDirection;
-    reduct_atom_t* flexWrap;
-    reduct_atom_t* justifyContent;
+    induct_display_t display;
+    induct_align_content_t alignContent; 
+    induct_align_self_t alignSelf;
+    induct_flex_direction_t flexDirection;
+    induct_flex_wrap_t flexWrap;
+    induct_justify_content_t justifyContent;
     union
     {
         struct
@@ -219,6 +220,9 @@ typedef struct induct_widget_ctx
     reduct_atom_t* spaceBetween;
     reduct_atom_t* spaceAround;
     reduct_atom_t* stretch;
+    reduct_atom_t* none;
+    reduct_atom_t* flex;
+    reduct_atom_t* grid;
     reduct_atom_t* widget;
 } induct_widget_ctx_t;
 
