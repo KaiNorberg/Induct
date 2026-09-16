@@ -59,14 +59,14 @@
 
 (def hstack (lambda (*children)
     (list
-        ("direction" "row")
+        ("flex-direction" "row")
         ("children" children)
     )
 ))
 
 (def vstack (lambda (*children)
     (list
-        ("direction" "column")
+        ("flex-direction" "column")
         ("children" children)
     )
 ))
@@ -80,32 +80,32 @@
                 button-background-color
             )
         )
-        ("radius"       button-radius)
-        ("border-width" button-border-width)
-        ("border-color" button-border-color)
-        ("align-self"        "center")
-        ("justify-content"   "center")
+        ("border-radius"    (list button-radius button-radius button-radius button-radius))
+        ("border-width"     (list button-border-width button-border-width button-border-width button-border-width))
+        ("border-color"     (list button-border-color button-border-color button-border-color button-border-color))
+        ("align-items"      "center")
+        ("justify-content"  "center")
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
 
-        ("children" (list
+        /*("children" (list
             (list
                 ("type"         "text")
                 ("content" props.label)
                 ("color"   button-text-color)
             )
-        ))
+        ))*/
     ))
     (merge style props)
 ))
 
 (def text (lambda (*props)
     (def style (list
-        ("radius"       button-radius)
-        ("border-width" button-border-width)
-        ("border-color" button-border-color)
-        ("align-self"        "center")
-        ("justify-content"   "center")
+        ("border-radius"    (list button-radius button-radius button-radius button-radius))
+        ("border-width"     (list button-border-width button-border-width button-border-width button-border-width))
+        ("border-color"     (list button-border-color button-border-color button-border-color button-border-color))
+        ("align-items"      "center")
+        ("justify-content"  "center")
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
     ))
@@ -122,46 +122,6 @@
 
 (list
     ("app" induct.app)
-    ("base00" base00)
-    ("base01" base01)
-    ("base02" base02)
-    ("base03" base03)
-    ("base04" base04)
-    ("base05" base05)
-    ("base06" base06)
-    ("base07" base07)
-    ("base08" base08)
-    ("base09" base09)
-    ("base0A" base0A)
-    ("base0B" base0B)
-    ("base0C" base0C)
-    ("base0D" base0D)
-    ("base0E" base0E)
-    ("base0F" base0F)
-
-    ("error" error)
-    ("warning" warning)
-    ("success" success)
-    ("info" info)
-
-    ("red" red)
-    ("bright-red" bright-red)
-    ("yellow" yellow)
-    ("bright-yellow" bright-yellow)
-    ("cyan" cyan)
-    ("bright-cyan" bright-cyan)
-    ("green" green)
-    ("bright-green" bright-green)
-    ("blue" blue)
-    ("bright-blue" bright-blue)
-    ("magenta" magenta)
-    ("bright-magenta" bright-magenta)
-
-    ("alpha-transparent" alpha-transparent)
-    ("alpha-subtle" alpha-subtle)
-    ("alpha-semi-transparent" alpha-semi-transparent)
-    ("alpha-translucent" alpha-translucent)
-    ("alpha-opaque" alpha-opaque)
 
     ("hstack" hstack)
     ("vstack" vstack)

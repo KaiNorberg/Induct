@@ -8,7 +8,6 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <time.h>
 
 #ifdef _WIN32
 #error "Windows not supported"
@@ -72,7 +71,7 @@ bool induct_window_should_close(induct_window_t* window);
 void induct_window_close(induct_window_t* window);
 
 /**
- * @brief Get the current size of the window.
+ * @brief Get the currently cached size of the window.
  *
  * @param window The window instance.
  * @param width Pointer to store the width.
@@ -102,9 +101,19 @@ void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_
  * @brief Poll for window events.
  *
  * @param window The window instance.
- * @param timeout The maximum time to wait for events in clock ticks.
+ * @param timeout The maximum time to wait for events in nanoseconds.
  */
-void induct_window_poll_events(induct_window_t* window, clock_t timeout);
+void induct_window_poll_events(induct_window_t* window, uint64_t timeout);
+
+#define INDUCT_NSEC_PER_SEC 1000000000ULL ///< Number of nanoseconds per second.
+
+/**
+ * @brief Get the current monotonic wall time.
+ *
+ * @param window The window instance, not used but some platforms might want it.
+ * @return The current monotonic time in nanoseconds.
+ */
+uint64_t induct_window_now(induct_window_t* window);
 
 /** @} */
 

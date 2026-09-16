@@ -9,7 +9,6 @@
 /**
  * @brief Region definitions
  * @defgroup comp_libinduct_region Region
- * @ingroup comp_libgfx
  *
  * A region is a collection of rectangles that represent a non-rectangular area.
  *

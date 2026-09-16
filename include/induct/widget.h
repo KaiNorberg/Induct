@@ -123,7 +123,8 @@ typedef struct
         double height[2];
     };
     induct_display_t display;
-    induct_align_content_t alignContent; 
+    induct_align_content_t alignContent;
+    induct_align_items_t alignItems;
     induct_align_self_t alignSelf;
     induct_flex_direction_t flexDirection;
     induct_flex_wrap_t flexWrap;
@@ -206,6 +207,10 @@ typedef struct
 typedef struct induct_widget_ctx
 {
     reduct_t* reduct;
+    bool schemaRegistered;       ///< Whether the view schema has been registered with the Reduct instance.
+    reduct_schema_id_t schemaId; ///< The view schema registered with the Reduct instance.
+    double layoutWidth;  ///< The viewport width the tree was last laid out with by the formatter.
+    double layoutHeight; ///< The viewport height the tree was last laid out with by the formatter.
     reduct_atom_t* row;
     reduct_atom_t* rowReverse;
     reduct_atom_t* column;
@@ -227,6 +232,27 @@ typedef struct induct_widget_ctx
 } induct_widget_ctx_t;
 
 /**
+ * @brief Dirty flags describing which cached derivations of a widget are invalid.
+ *
+ * Each subsystem owns a subset of the flags: the view marks content changes with `INDUCT_DIRTY_PROPS`
+ * and `INDUCT_DIRTY_STRUCTURE`, the formatter owns the measurement and layout flags, and the renderer
+ * owns the render flag. All flags propagate from a widget to its ancestors through
+ * `induct_widget_mark_dirty()`.
+ */
+typedef enum induct_dirty
+{
+    INDUCT_DIRTY_NONE = 0,                ///< The widget is up to date.
+    INDUCT_DIRTY_PROPS = 1 << 0,          ///< The widget's props or ID changed since the last frame.
+    INDUCT_DIRTY_STRUCTURE = 1 << 1,      ///< The widget's children were added or removed.
+    INDUCT_DIRTY_MEASURE_WIDTH = 1 << 2,  ///< The widget's cached intrinsic width is invalid.
+    INDUCT_DIRTY_MEASURE_HEIGHT = 1 << 3, ///< The widget's cached intrinsic height is invalid.
+    INDUCT_DIRTY_LAYOUT = 1 << 4,         ///< The widget's layout needs to be recomputed.
+    INDUCT_DIRTY_RENDER = 1 << 5,         ///< The widget needs to be repainted.
+    INDUCT_DIRTY_ALL = INDUCT_DIRTY_PROPS | INDUCT_DIRTY_STRUCTURE | INDUCT_DIRTY_MEASURE_WIDTH |
+        INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT | INDUCT_DIRTY_RENDER ///< All dirty flags.
+} induct_dirty_t;
+
+/**
  * @brief Widget structure.
  * @struct induct_widget_t
  */
@@ -234,6 +260,9 @@ typedef struct induct_widget
 {
     reduct_atom_t* id;
     induct_rect_t layout; ///< The box of the widget computed by `induct_format_layout()`.
+    induct_dirty_t dirty;
+    double intrinsicWidth;  ///< Cached intrinsic width, valid while `INDUCT_DIRTY_MEASURE_WIDTH` is clear.
+    double intrinsicHeight; ///< Cached intrinsic height, valid while `INDUCT_DIRTY_MEASURE_HEIGHT` is clear.
     induct_widget_condition_t condition;
     induct_widget_props_t props;
     struct induct_widget* parent;
@@ -271,6 +300,16 @@ void induct_widget_free(induct_widget_t* widget);
 induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* parent);
 
 /**
+ * @brief Mark a widget, and all of its ancestors, as dirty.
+ *
+ * Should always be used when marking a widget as dirty as certain dirty flags might need to be propagated.
+ *
+ * @param widget Pointer to the `induct_widget_t` to mark.
+ * @param flags The dirty flags to set on the widget.
+ */
+void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags);
+
+/**
  * @brief Set the ID of a widget.
  *
  * @param reduct Pointer to the Reduct structure.
@@ -284,9 +323,9 @@ void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom
  *
  * @param widget Pointer to the `induct_widget_t`.
  * @param out Pointer to a `induct_widget_props_t` structure to store the result.
- * @param now The current time in clock ticks.
+ * @param now The current monotonic time in nanoseconds.
  */
-void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, clock_t now);
+void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, uint64_t now);
 
 /**
  * @brief Set the properties of a widget.

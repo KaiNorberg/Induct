@@ -17,4 +17,7 @@
 #endif
 #endif
 
+#include <stdint.h>
+#include <time.h>
+
 #endif

@@ -1,15 +1,14 @@
 #include <induct/view.h>
-#include <string.h>
-#include <stdint.h>
 #include <reduct/reduct.h>
-
-#define INDUCT_WIDGET_STRING_MAX 32
+#include <stdint.h>
+#include <string.h>
 
 typedef struct induct_widget_raw
 {
     reduct_atom_t* id;
     reduct_atom_t* display;
     reduct_atom_t* alignContent;
+    reduct_atom_t* alignItems;
     reduct_atom_t* alignSelf;
     reduct_atom_t* flexDirection;
     reduct_atom_t* flexWrap;
@@ -20,8 +19,7 @@ typedef struct induct_widget_raw
 
 static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
 {
-    static reduct_schema_t schema[] = {
-        REDUCT_SCHEMA_FIELD("id", induct_widget_raw_t, id, ATOM),
+    static reduct_schema_t schema[] = {REDUCT_SCHEMA_FIELD("id", induct_widget_raw_t, id, ATOM),
         REDUCT_SCHEMA_FIELD("min-width", induct_widget_raw_t, props.minWidth, FLOAT),
         REDUCT_SCHEMA_FIELD("max-width", induct_widget_raw_t, props.maxWidth, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("width", induct_widget_raw_t, props.width, FLOAT),
@@ -30,6 +28,7 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD_ARRAY("height", induct_widget_raw_t, props.height, FLOAT),
         REDUCT_SCHEMA_FIELD("display", induct_widget_raw_t, display, ATOM),
         REDUCT_SCHEMA_FIELD("align-content", induct_widget_raw_t, alignContent, ATOM),
+        REDUCT_SCHEMA_FIELD("align-items", induct_widget_raw_t, alignItems, ATOM),
         REDUCT_SCHEMA_FIELD("align-self", induct_widget_raw_t, alignSelf, ATOM),
         REDUCT_SCHEMA_FIELD("flex-direction", induct_widget_raw_t, flexDirection, ATOM),
         REDUCT_SCHEMA_FIELD("flex-wrap", induct_widget_raw_t, flexWrap, ATOM),
@@ -67,8 +66,7 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("border-width-bottom", induct_widget_raw_t, props.borderWidthBottom, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("border-width", induct_widget_raw_t, props.borderWidth, FLOAT),
         REDUCT_SCHEMA_FIELD("background", induct_widget_raw_t, props.background.argb, UINT),
-        REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, LIST)
-    };
+        REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, LIST)};
 
     return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
 }
@@ -80,6 +78,35 @@ static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_
 
     reduct_t* reduct = root->ctx->reduct;
     induct_widget_ctx_t* ctx = root->ctx;
+
+    if (raw->display != NULL)
+    {
+        raw->display = reduct_atom_ensure_interned(root->ctx->reduct, raw->display);
+    }
+    if (raw->flexDirection != NULL)
+    {
+        raw->flexDirection = reduct_atom_ensure_interned(root->ctx->reduct, raw->flexDirection);
+    }
+    if (raw->flexWrap != NULL)
+    {
+        raw->flexWrap = reduct_atom_ensure_interned(root->ctx->reduct, raw->flexWrap);
+    }
+    if (raw->justifyContent != NULL)
+    {
+        raw->justifyContent = reduct_atom_ensure_interned(root->ctx->reduct, raw->justifyContent);
+    }
+    if (raw->alignContent != NULL)
+    {
+        raw->alignContent = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignContent);
+    }
+    if (raw->alignItems != NULL)
+    {
+        raw->alignItems = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignItems);
+    }
+    if (raw->alignSelf != NULL)
+    {
+        raw->alignSelf = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignSelf);
+    }
 
     if (raw->display == ctx->none)
     {
@@ -190,6 +217,31 @@ static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_
         REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-content'");
     }
 
+    if (raw->alignItems == ctx->flexStart)
+    {
+        raw->props.alignItems = INDUCT_ALIGN_ITEMS_FLEX_START;
+    }
+    else if (raw->alignItems == ctx->flexEnd)
+    {
+        raw->props.alignItems = INDUCT_ALIGN_ITEMS_FLEX_END;
+    }
+    else if (raw->alignItems == ctx->center)
+    {
+        raw->props.alignItems = INDUCT_ALIGN_ITEMS_CENTER;
+    }
+    else if (raw->alignItems == ctx->baseline)
+    {
+        raw->props.alignItems = INDUCT_ALIGN_ITEMS_BASELINE;
+    }
+    else if (raw->alignItems == ctx->stretch)
+    {
+        raw->props.alignItems = INDUCT_ALIGN_ITEMS_STRETCH;
+    }
+    else if (raw->alignItems != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-items'");
+    }
+
     if (raw->alignSelf == ctx->flexStart)
     {
         raw->props.alignSelf = INDUCT_ALIGN_SELF_FLEX_START;
@@ -216,46 +268,35 @@ static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_
     }
 }
 
-static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, reduct_handle_t handle, induct_widget_raw_t* out)
+static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, reduct_handle_t handle,
+    induct_widget_raw_t* out)
 {
     assert(reduct != NULL);
     assert(root != NULL);
     assert(out != NULL);
 
-    static bool registered = false;
-    static reduct_schema_id_t schemaId;
-    if (!registered)
+    if (!root->ctx->schemaRegistered)
     {
-        schemaId = induct_view_register_schema(reduct);
-        registered = true;
+        root->ctx->schemaId = induct_view_register_schema(reduct);
+        root->ctx->schemaRegistered = true;
     }
 
     memset(out, 0, sizeof(induct_widget_raw_t));
 
-    out->id = NULL;
-    out->children = NULL;
-    out->props.minWidth = 0;
     out->props.maxWidth = DBL_MAX;
-    out->props.minHeight = 0;
     out->props.maxHeight = DBL_MAX;
-    out->props.display = INDUCT_DISPLAY_INITIAL;
     out->props.alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
-    out->props.alignSelf = INDUCT_ALIGN_SELF_INITIAL;
-    out->props.flexDirection = INDUCT_FLEX_DIRECTION_INITIAL;
-    out->props.flexWrap = INDUCT_FLEX_WRAP_INITIAL;
-    out->props.justifyContent = INDUCT_JUSTIFY_CONTENT_INITIAL;
+    out->props.alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
     out->props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
-    out->props.flexGrow = 0;
-    out->props.flexShrink = 1;
+    out->props.flexShrink = INDUCT_FLEX_SHRINK_INITIAL;
 
-    reduct_schema_apply(reduct, schemaId, handle, out);
+    reduct_schema_apply(reduct, root->ctx->schemaId, handle, out);
 
     induct_view_parse_enums(root, out);
 }
 
 static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, induct_widget_t* widget)
 {
-    /// @todo Optimize
 
     induct_widget_raw_t newProps;
     induct_view_parse(reduct, widget, handle, &newProps);
@@ -264,10 +305,11 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
     {
         induct_widget_set_id(reduct, widget, newProps.id);
         induct_widget_set_props(reduct, widget, &newProps.props);
+        induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
     }
 
     size_t childCount = newProps.children != NULL ? newProps.children->length : 0;
-    
+
     induct_widget_t* currentChild = widget->children;
     induct_widget_t* nextChild;
     for (size_t i = 0; i < childCount; i++)
@@ -279,6 +321,11 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
         nextChild = currentChild->sibling;
         induct_view_update(reduct, newProps.children->handles[i], currentChild);
         currentChild = nextChild;
+    }
+
+    if (currentChild != NULL)
+    {
+        induct_widget_mark_dirty(widget, INDUCT_DIRTY_STRUCTURE);
     }
 
     while (currentChild != NULL)

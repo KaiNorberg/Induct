@@ -1,19 +1,20 @@
-#include <reduct/reduct.h>
 #include <induct/widget.h>
+#include <reduct/reduct.h>
 
+#include <assert.h>
 #include <stddef.h>
 #include <string.h>
 
 induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* parent)
 {
-    induct_widget_t* child = malloc(sizeof(induct_widget_t));
+    induct_widget_t* child = calloc(1, sizeof(induct_widget_t));
     if (child == NULL)
     {
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
-    memset(child, 0, sizeof(induct_widget_t));
     child->parent = parent;
     child->ctx = parent->ctx;
+    child->dirty = INDUCT_DIRTY_ALL;
 
     if (parent->childrenTail == NULL)
     {
@@ -24,8 +25,34 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
         parent->childrenTail->sibling = child;
     }
     parent->childrenTail = child;
+    induct_widget_mark_dirty(parent, INDUCT_DIRTY_STRUCTURE);
 
     return child;
+}
+
+void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags)
+{
+    assert(widget != NULL);
+
+    induct_dirty_t invalidate = flags | INDUCT_DIRTY_RENDER;
+    if ((flags & (INDUCT_DIRTY_PROPS | INDUCT_DIRTY_STRUCTURE)) != 0)
+    {
+        invalidate |= INDUCT_DIRTY_MEASURE_WIDTH | INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT;
+    }
+
+    widget->dirty |= invalidate;
+
+    induct_dirty_t propagated =
+        INDUCT_DIRTY_MEASURE_WIDTH | INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT | INDUCT_DIRTY_RENDER;
+    for (induct_widget_t* parent = widget->parent; parent != NULL; parent = parent->parent)
+    {
+        if ((parent->dirty & propagated) == propagated)
+        {
+            break;
+        }
+
+        parent->dirty |= propagated;
+    }
 }
 
 static inline void induct_widget_free_child(induct_widget_t* child)
@@ -79,24 +106,25 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
     widget->ctx->reduct = reduct;
+    widget->dirty = INDUCT_DIRTY_ALL;
 
     reduct_error_t error = REDUCT_ERROR();
     REDUCT_ERROR_TRY(reduct, &error)
     {
         widget->ctx->row = reduct_atom_lookup(reduct, "row", 3, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->rowReverse = reduct_atom_lookup(reduct, "row-reverse", 11, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->column = reduct_atom_lookup(reduct, "column", 7, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->columnReverse = reduct_atom_lookup(reduct, "column-reverse", 15, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->nowrap = reduct_atom_lookup(reduct, "nowrap", 7, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->wrap = reduct_atom_lookup(reduct, "wrap", 5, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->wrapReverse = reduct_atom_lookup(reduct, "wrap-reverse", 13, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->flexStart = reduct_atom_lookup(reduct, "flex-start", 11, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->flexEnd = reduct_atom_lookup(reduct, "flex-end", 9, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->column = reduct_atom_lookup(reduct, "column", 6, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->columnReverse = reduct_atom_lookup(reduct, "column-reverse", 14, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->nowrap = reduct_atom_lookup(reduct, "nowrap", 6, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->wrap = reduct_atom_lookup(reduct, "wrap", 4, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->wrapReverse = reduct_atom_lookup(reduct, "wrap-reverse", 12, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->flexStart = reduct_atom_lookup(reduct, "flex-start", 10, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->flexEnd = reduct_atom_lookup(reduct, "flex-end", 8, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->center = reduct_atom_lookup(reduct, "center", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->baseline = reduct_atom_lookup(reduct, "baseline", 9, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->spaceBetween = reduct_atom_lookup(reduct, "space-between", 14, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->spaceAround = reduct_atom_lookup(reduct, "space-around", 13, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->stretch = reduct_atom_lookup(reduct, "stretch", 8, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->baseline = reduct_atom_lookup(reduct, "baseline", 8, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->spaceBetween = reduct_atom_lookup(reduct, "space-between", 13, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->spaceAround = reduct_atom_lookup(reduct, "space-around", 12, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->stretch = reduct_atom_lookup(reduct, "stretch", 7, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->none = reduct_atom_lookup(reduct, "none", 4, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->flex = reduct_atom_lookup(reduct, "flex", 4, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->grid = reduct_atom_lookup(reduct, "grid", 4, REDUCT_ATOM_LOOKUP_QUOTED);
@@ -177,218 +205,16 @@ void induct_widget_free(induct_widget_t* widget)
     reduct_atom_release(widget->ctx->reduct, widget->ctx->flex);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->grid);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->widget);
-    
+
     free(widget->ctx);
     free(widget);
 }
 
-/*static double induct_widget_apply_easing(double t, induct_widget_easing_t easing)
-{
-    switch (easing)
-    {
-    case INDUCT_WIDGET_EASING_IN:
-    {
-        return t * t;
-    }
-    case INDUCT_WIDGET_EASING_OUT:
-    {
-        return 1.0 - (1.0 - t) * (1.0 - t);
-    }
-    case INDUCT_WIDGET_EASING_IN_OUT:
-    {
-        return (t < 0.5) ? (2.0 * t * t) : (1.0 - (-2.0 * t + 2.0) * (-2.0 * t + 2.0) / 2.0);
-    }
-    case INDUCT_WIDGET_EASING_LINEAR:
-    default:
-    {
-        return t;
-    }
-    }
-}
-
-static void induct_widget_props_lerp(induct_widget_props_t* source, const induct_widget_props_t* target,
-    induct_widget_overrides_t mask, double t)
-{
-    if (mask & INDUCT_WIDGET_OVERRIDE_MIN_WIDTH)
-    {
-        source->minWidth = REDUCT_LERP(source->minWidth, target->minWidth, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MIN_HEIGHT)
-    {
-        source->minHeight = REDUCT_LERP(source->minHeight, target->minHeight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MAX_WIDTH)
-    {
-        source->maxWidth = REDUCT_LERP(source->maxWidth, target->maxWidth, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MAX_HEIGHT)
-    {
-        source->maxHeight = REDUCT_LERP(source->maxHeight, target->maxHeight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_FLEX_BASIS)
-    {
-        source->flexBasis = (induct_flex_t)REDUCT_LERP(source->flexBasis, target->flexBasis, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_FLEX_GROW)
-    {
-        source->flexGrow = (induct_flex_t)REDUCT_LERP(source->flexGrow, target->flexGrow, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_FLEX_SHRINK)
-    {
-        source->flexShrink = (induct_flex_t)REDUCT_LERP(source->flexShrink, target->flexShrink, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_GAP_ROW)
-    {
-        source->rowGap = REDUCT_LERP(source->rowGap, target->rowGap, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_GAP_COLUMN)
-    {
-        source->columnGap = REDUCT_LERP(source->columnGap, target->columnGap, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MARGIN_LEFT)
-    {
-        source->marginLeft = REDUCT_LERP(source->marginLeft, target->marginLeft, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MARGIN_TOP)
-    {
-        source->marginTop = REDUCT_LERP(source->marginTop, target->marginTop, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MARGIN_RIGHT)
-    {
-        source->marginRight = REDUCT_LERP(source->marginRight, target->marginRight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_MARGIN_BOTTOM)
-    {
-        source->marginBottom = REDUCT_LERP(source->marginBottom, target->marginBottom, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_PADDING_LEFT)
-    {
-        source->paddingLeft = REDUCT_LERP(source->paddingLeft, target->paddingLeft, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_PADDING_TOP)
-    {
-        source->paddingTop = REDUCT_LERP(source->paddingTop, target->paddingTop, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_PADDING_RIGHT)
-    {
-        source->paddingRight = REDUCT_LERP(source->paddingRight, target->paddingRight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_PADDING_BOTTOM)
-    {
-        source->paddingBottom = REDUCT_LERP(source->paddingBottom, target->paddingBottom, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_COLOR_LEFT)
-    {
-        source->borderColorLeft = INDUCT_PIXEL_LERP(source->borderColorLeft, target->borderColorLeft, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_COLOR_TOP)
-    {
-        source->borderColorTop = INDUCT_PIXEL_LERP(source->borderColorTop, target->borderColorTop, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_COLOR_RIGHT)
-    {
-        source->borderColorRight = INDUCT_PIXEL_LERP(source->borderColorRight, target->borderColorRight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_COLOR_BOTTOM)
-    {
-        source->borderColorBottom = INDUCT_PIXEL_LERP(source->borderColorBottom, target->borderColorBottom, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_RADIUS_TOP_LEFT)
-    {
-        source->borderRadiusTopLeft = REDUCT_LERP(source->borderRadiusTopLeft, target->borderRadiusTopLeft, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_RADIUS_TOP_RIGHT)
-    {
-        source->borderRadiusTopRight = REDUCT_LERP(source->borderRadiusTopRight, target->borderRadiusTopRight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_RADIUS_BOTTOM_RIGHT)
-    {
-        source->borderRadiusBottomRight =
-            REDUCT_LERP(source->borderRadiusBottomRight, target->borderRadiusBottomRight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_RADIUS_BOTTOM_LEFT)
-    {
-        source->borderRadiusBottomLeft = REDUCT_LERP(source->borderRadiusBottomLeft, target->borderRadiusBottomLeft, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_WIDTH_LEFT)
-    {
-        source->borderWidthLeft = REDUCT_LERP(source->borderWidthLeft, target->borderWidthLeft, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_WIDTH_TOP)
-    {
-        source->borderWidthTop = REDUCT_LERP(source->borderWidthTop, target->borderWidthTop, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_WIDTH_RIGHT)
-    {
-        source->borderWidthRight = REDUCT_LERP(source->borderWidthRight, target->borderWidthRight, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BORDER_WIDTH_BOTTOM)
-    {
-        source->borderWidthBottom = REDUCT_LERP(source->borderWidthBottom, target->borderWidthBottom, t);
-    }
-    if (mask & INDUCT_WIDGET_OVERRIDE_BACKGROUND)
-    {
-        source->background = INDUCT_PIXEL_LERP(source->background, target->background, t);
-    }
-
-    if (t >= 0.5)
-    {
-        if (mask & INDUCT_WIDGET_OVERRIDE_ALIGN_CONTENT)
-        {
-            source->alignContent = target->alignContent;
-        }
-        if (mask & INDUCT_WIDGET_OVERRIDE_ALIGN_SELF)
-        {
-            source->alignSelf = target->alignSelf;
-        }
-        if (mask & INDUCT_WIDGET_OVERRIDE_FLEX_DIRECTION)
-        {
-            source->flexDirection = target->flexDirection;
-        }
-        if (mask & INDUCT_WIDGET_OVERRIDE_FLEX_WRAP)
-        {
-            source->flexWrap = target->flexWrap;
-        }
-        if (mask & INDUCT_WIDGET_OVERRIDE_JUSTIFY_CONTENT)
-        {
-            source->justifyContent = target->justifyContent;
-        }
-    }
-}*/
-
-void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, clock_t now)
+void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, uint64_t now)
 {
     REDUCT_UNUSED(now);
 
     *out = widget->props;
-
-    /*induct_widget_rule_t* rule = widget->rules;
-    while (rule != NULL)
-    {
-        double t = 0.0;
-        if ((widget->condition & rule->condition) == rule->condition)
-        {
-            rule->startTime = REDUCT_MIN(rule->startTime, now);
-            rule->endTime = -1;
-            t = (double)(now - rule->startTime) / (double)rule->duration;
-        }
-        else
-        {
-            rule->endTime = REDUCT_MIN(rule->endTime, now);
-            rule->startTime = 0;
-            t = 1.0 - (double)(now - rule->endTime) / (double)rule->duration;
-        }
-
-        t = REDUCT_CLAMP(t, 0.0, 1.0);
-        t = induct_widget_apply_easing(t, rule->easing);
-
-        if (t > 0.0)
-        {
-            induct_widget_props_lerp(out, &rule->props, rule->overrides, t);
-        }
-
-        rule = rule->next;
-    }*/
 }
 
 void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* id)
@@ -397,7 +223,7 @@ void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom
     {
         return;
     }
-    
+
     reduct_atom_release(reduct, widget->id);
     widget->id = id;
     reduct_atom_retain(reduct, widget->id);

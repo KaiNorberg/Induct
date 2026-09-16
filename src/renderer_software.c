@@ -6,7 +6,6 @@
 
 #include <reduct/reduct.h>
 
-#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 
@@ -338,9 +337,20 @@ static inline void induct_software_get_target(induct_software_t* software, induc
         software->blendModeCount > 0 ? software->blendModes[software->blendModeCount - 1] : INDUCT_BLEND_NONE;
 }
 
+static inline induct_rect_t induct_software_snap_rect(induct_rect_t rect)
+{
+    return (induct_rect_t){
+        .left = round(rect.left),
+        .top = round(rect.top),
+        .right = round(rect.right),
+        .bottom = round(rect.bottom),
+    };
+}
+
 static void induct_software_draw_rect(induct_renderer_t* renderer, induct_rect_t rect, induct_pixel_t color)
 {
     induct_software_t* software = (induct_software_t*)renderer;
+    rect = induct_software_snap_rect(rect);
 
     induct_software_texture_t* target;
     induct_rect_t clipped;
@@ -375,6 +385,8 @@ static void induct_software_draw_rect_border(induct_renderer_t* renderer, induct
         return;
     }
 
+    rect = induct_software_snap_rect(rect);
+
     induct_rect_t top = INDUCT_RECT(rect.left, rect.top, rect.right, rect.top + thickness);
     induct_rect_t bottom = INDUCT_RECT(rect.left, rect.bottom - thickness, rect.right, rect.bottom);
     induct_rect_t left = INDUCT_RECT(rect.left, rect.top + thickness, rect.left + thickness, rect.bottom - thickness);
@@ -390,6 +402,7 @@ static void induct_software_draw_rect_border(induct_renderer_t* renderer, induct
 static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t rect, const induct_box_t* box)
 {
     induct_software_t* software = (induct_software_t*)renderer;
+    rect = induct_software_snap_rect(rect);
 
     induct_software_texture_t* target;
     induct_rect_t clipped;

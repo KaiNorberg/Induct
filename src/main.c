@@ -1,12 +1,13 @@
 #include <induct/format.h>
+#include <induct/renderer.h>
+#include <induct/defs.h>
+#include <induct/view.h>
 #include <induct/widget.h>
+#include <induct/window.h>
 #include <reduct/handle.h>
 #include <reduct/reduct.h>
-#include <induct/renderer.h>
-#include <induct/window.h>
 #include <reduct/schema.h>
-#include <induct/view.h>
-#include <time.h>
+#include <stdio.h>
 
 #define INDUCT_CONFIG_MAX_STRING 256
 
@@ -26,7 +27,11 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
     REDUCT_ERROR_ASSERT(reduct, argc == 3, "induct: app: expected 3 arguments");
     REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_LIST(argv[0]), "induct: app: expected config to be a list");
     REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_LIST(argv[1]), "induct: app: expected state to be a list");
-    REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_CALLABLE(reduct, argv[2]), "induct: app: expected view to be callable");
+    REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_CALLABLE(reduct, argv[2]),
+        "induct: app: expected view to be callable");
+
+    reduct_handle_t state = argv[1];
+    reduct_handle_t view = argv[2];
 
     induct_config_t config = {0};
     reduct_schema_apply(reduct, configSchemaId, argv[0], &config);
@@ -45,20 +50,22 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
         while (!induct_window_should_close(window))
         {
-            induct_window_poll_events(window, CLOCKS_PER_SEC * 10);
+            induct_window_poll_events(window, INDUCT_NSEC_PER_SEC);
 
-            induct_view_call(reduct, argv[2], argv[1], &root);
+            uint64_t start = induct_window_now(window);
+
+            induct_view_call(reduct, view, state, &root);
 
             int32_t windowWidth;
             int32_t windowHeight;
             induct_window_get_size(window, &windowWidth, &windowHeight);
-            induct_format_layout(root, (double)windowWidth, (double)windowHeight, clock());
+            induct_format_layout(root, (double)windowWidth, (double)windowHeight, induct_window_now(window));
 
             induct_renderer_begin_frame(renderer);
 
             induct_renderer_push_target(renderer, texture);
 
-            induct_renderer_render(renderer, root, clock());
+            induct_renderer_render(renderer, root, induct_window_now(window));
 
             induct_renderer_pop_target(renderer);
 
@@ -66,13 +73,23 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
                 INDUCT_RECT(0, 0, config.width, config.height));
 
             induct_renderer_end_frame(renderer);
+
+            uint64_t end = induct_window_now(window);
+            double frameTime = (double)(end - start) / (double)INDUCT_NSEC_PER_SEC;
+            printf("new frame, fps=%d\n", frameTime > 0.0 ? (int)(1.0 / frameTime) : 0);
         }
     }
 
     induct_widget_free(root);
-    induct_renderer_destroy_texture(renderer, texture);
-    induct_renderer_free(renderer);
-    induct_window_free(window);
+    if (renderer != NULL)
+    {
+        induct_renderer_destroy_texture(renderer, texture);
+        induct_renderer_free(renderer);
+    }
+    if (window != NULL)
+    {
+        induct_window_free(window);
+    }
 
     if (!REDUCT_ERROR_SUCCESS(&error))
     {

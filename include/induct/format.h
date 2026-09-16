@@ -225,9 +225,9 @@ typedef int32_t induct_flex_t;
  * @param widget The root widget to layout.
  * @param viewportWidth The total available width for the root widget.
  * @param viewportHeight The total available height for the root widget.
- * @param now The current time, used for animations and transitions.
+ * @param now The current monotonic time in nanoseconds, used for animations and transitions.
  */
-void induct_format_layout(struct induct_widget* widget, double viewportWidth, double viewportHeight, clock_t now);
+void induct_format_layout(struct induct_widget* widget, double viewportWidth, double viewportHeight, uint64_t now);
 
 /** @} */
 

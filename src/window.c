@@ -1,4 +1,6 @@
+#include <induct/defs.h>
 #include <induct/window.h>
+#include <reduct/defs.h>
 
 #if INDUCT_PLATFORM_LINUX
 #include <X11/Xatom.h>
@@ -6,10 +8,11 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/XShm.h>
 #include <assert.h>
-#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ipc.h>
+#include <sys/select.h>
 #include <sys/shm.h>
 
 typedef struct
@@ -33,6 +36,8 @@ struct induct_window
     XShmSegmentInfo shmInfo;
     int32_t shmWidth;
     int32_t shmHeight;
+    int32_t width;
+    int32_t height;
     bool shouldClose;
     Atom wmDeleteWindow;
 };
@@ -131,6 +136,8 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
     }
 
     window->reduct = reduct;
+    window->width = width;
+    window->height = height;
     window->display = XOpenDisplay(NULL);
     if (window->display == NULL)
     {
@@ -157,7 +164,8 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 
     XSetWindowAttributes attr;
     attr.colormap = XCreateColormap(window->display, DefaultRootWindow(window->display), visualinfo.visual, AllocNone);
-    attr.event_mask = ExposureMask | KeyPressMask | StructureNotifyMask;
+    attr.event_mask = ExposureMask | KeyPressMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask |
+        EnterWindowMask | LeaveWindowMask | StructureNotifyMask;
     attr.background_pixmap = None;
     attr.border_pixel = 0;
 
@@ -166,7 +174,9 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
         CWColormap | CWEventMask | CWBackPixmap | CWBorderPixel, &attr);
 
     XStoreName(window->display, window->handle, title);
-    XSelectInput(window->display, window->handle, ExposureMask | KeyPressMask | StructureNotifyMask);
+    XSelectInput(window->display, window->handle,
+        ExposureMask | KeyPressMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | EnterWindowMask |
+            LeaveWindowMask | StructureNotifyMask);
 
     XSetWindowBackgroundPixmap(window->display, window->handle, None);
 
@@ -237,20 +247,14 @@ void induct_window_get_size(induct_window_t* window, int32_t* width, int32_t* he
     assert(window->display != NULL);
     assert(window->handle != (Window)NULL);
 
-    XWindowAttributes attributes;
-    if (!XGetWindowAttributes(window->display, window->handle, &attributes))
-    {
-        REDUCT_ERROR_THROW(window->reduct, "failed to get window attributes");
-    }
-
     if (width != NULL)
     {
-        *width = attributes.width;
+        *width = window->width;
     }
 
     if (height != NULL)
     {
-        *height = attributes.height;
+        *height = window->height;
     }
 }
 
@@ -298,22 +302,22 @@ void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_
     XFlush(window->display);
 }
 
-static inline int induct_window_wait(induct_window_t* window, clock_t timeout)
-{   
+static inline int induct_window_wait(induct_window_t* window, uint64_t timeout)
+{
     int fd = ConnectionNumber(window->display);
     struct timeval tv;
     fd_set inFds;
     FD_ZERO(&inFds);
     FD_SET(fd, &inFds);
 
-    double seconds = (double)timeout / CLOCKS_PER_SEC;
-    tv.tv_sec = (long)seconds;
-    tv.tv_usec = (long)((seconds - (double)tv.tv_sec) * 1000000.0);
+    double seconds = (double)timeout / (double)INDUCT_NSEC_PER_SEC;
+    tv.tv_sec = (time_t)seconds;
+    tv.tv_usec = (suseconds_t)((seconds - (double)tv.tv_sec) * 1000000.0);
 
     return select(fd + 1, &inFds, NULL, NULL, &tv);
 }
 
-void induct_window_poll_events(induct_window_t* window, clock_t timeout)
+void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
 {
     assert(window != NULL);
     assert(window->display != NULL);
@@ -338,7 +342,25 @@ void induct_window_poll_events(induct_window_t* window, clock_t timeout)
         case KeyPress:
             printf("KeyPress: keycode=%u\n", event.xkey.keycode);
             break;
+        case MotionNotify:
+            printf("MotionNotify: x=%d y=%d root=(%d,%d) state=0x%x\n", event.xmotion.x, event.xmotion.y,
+                event.xmotion.x_root, event.xmotion.y_root, event.xmotion.state);
+            break;
+        case ButtonPress:
+            printf("ButtonPress: button=%u at (%d,%d)\n", event.xbutton.button, event.xbutton.x, event.xbutton.y);
+            break;
+        case ButtonRelease:
+            printf("ButtonRelease: button=%u at (%d,%d)\n", event.xbutton.button, event.xbutton.x, event.xbutton.y);
+            break;
+        case EnterNotify:
+            printf("EnterNotify: mouse entered window\n");
+            break;
+        case LeaveNotify:
+            printf("LeaveNotify: mouse left window\n");
+            break;
         case ConfigureNotify:
+            window->width = event.xconfigure.width;
+            window->height = event.xconfigure.height;
             break;
         case Expose:
             break;
@@ -347,6 +369,15 @@ void induct_window_poll_events(induct_window_t* window, clock_t timeout)
             break;
         }
     }
+}
+
+uint64_t induct_window_now(induct_window_t* window)
+{
+    REDUCT_UNUSED(window);
+
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * INDUCT_NSEC_PER_SEC + (uint64_t)ts.tv_nsec;
 }
 
 #endif // #if INDUCT_PLATFORM_LINUX

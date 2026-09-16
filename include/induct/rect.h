@@ -87,14 +87,14 @@ typedef struct induct_rect
  *
  * @param rect The rectangle.
  */
-#define INDUCT_RECT_HEIGHT(_rect) ((_rect).bottom - (_rect).top)
+#define INDUCT_RECT_HEIGHT(rect) ((rect).bottom - (rect).top)
 
 /**
  * @brief Get the area of a rectangle.
  *
  * @param _rect The rectangle.
  */
-#define INDUCT_RECT_AREA(_rect) (INDUCT_RECT_WIDTH(_rect) * INDUCT_RECT_HEIGHT(_rect))
+#define INDUCT_RECT_AREA(rect) (INDUCT_RECT_WIDTH(rect) * INDUCT_RECT_HEIGHT(rect))
 
 /**
  * @brief Check if a rectangle is valid (has positive area).

@@ -7,6 +7,7 @@
 #include <induct/window.h>
 
 #include <reduct/reduct.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 struct induct_widget;
@@ -153,13 +154,17 @@ induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name
 void induct_renderer_free(induct_renderer_t* renderer);
 
 /**
- * @brief Recursively render a widget tree asuming the root widget to be at the origin of the coordinate system.
+ * @brief Recursively render a widget tree assuming the root widget to be at the origin of the coordinate system.
+ *
+ * The tree is only redrawn when it has been marked as damaged since the previous call.
  *
  * @param renderer The renderer instance.
  * @param widget The root widget to draw.
- * @param now Current clock time.
+ * @param now Current monotonic time in nanoseconds.
+ * @return Whether the tree was damaged and has been redrawn. When false, the previous frame is still
+ * valid and does not need to be presented to the window.
  */
-void induct_renderer_render(induct_renderer_t* renderer, struct induct_widget* widget, clock_t now);
+bool induct_renderer_render(induct_renderer_t* renderer, struct induct_widget* widget, uint64_t now);
 
 /**
  * @brief Create a texture from raw pixel data.
