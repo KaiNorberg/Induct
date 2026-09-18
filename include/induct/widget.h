@@ -10,8 +10,9 @@
  * @brief Widgets
  * @defgroup widget Widgets
  *
- * A widget is a set of properties that define how a rectangular region of the screen should be drawn, and how a user may interact with said rectangular region.
- * 
+ * A widget is a set of properties that define how a rectangular region of the screen should be drawn, and how a user
+ * may interact with said rectangular region.
+ *
  * @see view
  * @see format
  * @see renderer
@@ -34,11 +35,17 @@ typedef enum
 /**
  * @brief Widget conditions.
  * @enum induct_widget_condition_t
+ *
+ * Bitmask describing the interactive conditions a widget currently fulfills. Conditions propagate
+ * from a widget to its ancestors, mirroring CSS, such that hovering the label of a button also marks
+ * the button as hovered. Computed by `induct_view_input()`.
  */
 typedef enum
 {
-    INDUCT_WIDGET_CONDITION_NONE,
-    INDUCT_WIDGET_CONDITION_HOVERED = 1 << 0,
+    INDUCT_WIDGET_CONDITION_NONE = 0,
+    INDUCT_WIDGET_CONDITION_HOVERED = 1 << 0, ///< The pointer is over the widget or one of its descendants.
+    INDUCT_WIDGET_CONDITION_ACTIVE = 1 << 1,  ///< The primary button was pressed on the widget, until release.
+    INDUCT_WIDGET_CONDITION_FOCUSED = 1 << 2, ///< The widget or one of its descendants holds keyboard focus.
 } induct_widget_condition_t;
 
 /**
@@ -129,8 +136,7 @@ typedef struct
     induct_flex_direction_t flexDirection;
     induct_flex_wrap_t flexWrap;
     induct_justify_content_t justifyContent;
-    union
-    {
+    union {
         struct
         {
             induct_flex_t flexBasis;
@@ -198,6 +204,9 @@ typedef struct
         double borderWidth[4];
     };
     induct_pixel_t background;
+    bool focusable;
+    double transition;
+    induct_widget_easing_t transitionEasing;
 } induct_widget_props_t;
 
 /**
@@ -209,8 +218,8 @@ typedef struct induct_widget_ctx
     reduct_t* reduct;
     bool schemaRegistered;       ///< Whether the view schema has been registered with the Reduct instance.
     reduct_schema_id_t schemaId; ///< The view schema registered with the Reduct instance.
-    double layoutWidth;  ///< The viewport width the tree was last laid out with by the formatter.
-    double layoutHeight; ///< The viewport height the tree was last laid out with by the formatter.
+    double layoutWidth;          ///< The viewport width the tree was last laid out with by the formatter.
+    double layoutHeight;         ///< The viewport height the tree was last laid out with by the formatter.
     reduct_atom_t* row;
     reduct_atom_t* rowReverse;
     reduct_atom_t* column;
@@ -229,6 +238,18 @@ typedef struct induct_widget_ctx
     reduct_atom_t* flex;
     reduct_atom_t* grid;
     reduct_atom_t* widget;
+    reduct_atom_t* linear;
+    reduct_atom_t* easeIn;
+    reduct_atom_t* easeOut;
+    reduct_atom_t* easeInOut;
+    double mouseX;
+    double mouseY;
+    bool mousePressed;
+    bool mouseInside;
+    struct induct_widget* hovered;
+    struct induct_widget* active;
+    struct induct_widget* focused;
+    bool prevPressed;
 } induct_widget_ctx_t;
 
 /**
@@ -264,10 +285,14 @@ typedef struct induct_widget
     double intrinsicWidth;  ///< Cached intrinsic width, valid while `INDUCT_DIRTY_MEASURE_WIDTH` is clear.
     double intrinsicHeight; ///< Cached intrinsic height, valid while `INDUCT_DIRTY_MEASURE_HEIGHT` is clear.
     induct_widget_condition_t condition;
-    induct_widget_props_t props;
+    induct_widget_props_t animTarget;
+    induct_widget_props_t animFrom;
+    uint64_t animStart;
+    uint64_t animMask;
+    bool animTargetSet;
     struct induct_widget* parent;
     struct induct_widget* sibling;
-    struct induct_widget* children;   
+    struct induct_widget* children;
     struct induct_widget* childrenTail;
     induct_widget_ctx_t* ctx;
 } induct_widget_t;
@@ -321,6 +346,10 @@ void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom
 /**
  * @brief Get the current effective properties of a widget.
  *
+ * Returns the destination properties when the widget is idle, and the interpolated properties of any
+ * ongoing transition otherwise. Transitions are started by `induct_widget_set_props()` whenever the
+ * destination properties change and the destination `transition` duration is positive.
+ *
  * @param widget Pointer to the `induct_widget_t`.
  * @param out Pointer to a `induct_widget_props_t` structure to store the result.
  * @param now The current monotonic time in nanoseconds.
@@ -328,13 +357,59 @@ void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom
 void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, uint64_t now);
 
 /**
+ * @brief Apply an easing curve to a linear progress value.
+ *
+ * @see [https://www.w3.org/TR/css-easing-1](W3 CSS Easing 1)
+ *
+ * @param easing The easing curve.
+ * @param progress The linear progress, clamped to the range 0.0 to 1.0.
+ * @return The eased progress, in the range 0.0 to 1.0.
+ */
+double induct_easing_apply(induct_widget_easing_t easing, double progress);
+
+/**
+ * @brief Advance the transitions of a widget and all of its descendants.
+ *
+ * @param widget The root widget of the tree to advance, or `NULL`.
+ * @param now The current monotonic time in nanoseconds.
+ */
+void induct_widget_advance(induct_widget_t* widget, uint64_t now);
+
+/**
+ * @brief Get the earliest point in time at which a transition within the tree completes.
+ *
+ * @param widget The root widget of the tree, or `NULL`.
+ * @return The monotonic timestamp in nanoseconds of the earliest pending transition, or zero if no
+ * transition is active.
+ */
+uint64_t induct_widget_deadline(induct_widget_t* widget);
+
+/**
+ * @brief Find the deepest widget under a point.
+ *
+ * @note Requires the tree to have been laid out with `induct_format_layout()` for the rects to be valid.
+ *
+ * @param widget The root widget of the tree to hit test against, or `NULL`.
+ * @param x The x coordinate of the point, in window coordinates.
+ * @param y The y coordinate of the point, in window coordinates.
+ * @return The deepest widget under the point, or `NULL` if the point misses the tree.
+ */
+induct_widget_t* induct_widget_hit_test(induct_widget_t* widget, double x, double y);
+
+/**
  * @brief Set the properties of a widget.
+ *
+ * If the widget already has properties and the destination `transition` duration is positive, all
+ * changed fields transition from their current effective values to the new properties over the given
+ * duration. Fields that are already in transition are restarted from their current interpolated
+ * values. Otherwise the properties are applied immediately.
  *
  * @param reduct Pointer to the Reduct structure.
  * @param widget Pointer to the `induct_widget_t`.
- * @param props The new normal properties.
+ * @param props The new properties.
+ * @param now The current monotonic time in nanoseconds.
  */
-void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props);
+void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props, uint64_t now);
 
 /** @} */
 

@@ -54,7 +54,7 @@
 (def button-padding-x    8)
 (def button-padding-y    4)
 (def button-radius       12)
-(def button-border-width 1)
+(def button-border-width 2)
 (def button-border-color base03)
 
 (def hstack (lambda (*children)
@@ -87,6 +87,11 @@
         ("justify-content"  "center")
 
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
+
+        ("focusable" true)
+
+        ("transition"        150)
+        ("transition-easing" "ease-out")
 
         /*("children" (list
             (list

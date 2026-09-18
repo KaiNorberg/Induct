@@ -36,6 +36,18 @@
 typedef struct induct_window induct_window_t;
 
 /**
+ * @brief Snapshot of the current input state.
+ * @struct induct_window_input_t
+ */
+typedef struct induct_window_input
+{
+    double mouseX;
+    double mouseY;
+    bool mousePressed;
+    bool mouseInside;
+} induct_window_input_t;
+
+/**
  * @brief Allocate and initialize a new window.
  *
  * @warning The window will not be collected by the garbage collector and must be manually freed.
@@ -104,6 +116,14 @@ void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_
  * @param timeout The maximum time to wait for events in nanoseconds.
  */
 void induct_window_poll_events(induct_window_t* window, uint64_t timeout);
+
+/**
+ * @brief Get the current input state of the window.
+ *
+ * @param window The window instance.
+ * @param input Pointer to an `induct_window_input_t` structure to fill.
+ */
+void induct_window_get_input(induct_window_t* window, induct_window_input_t* input);
 
 #define INDUCT_NSEC_PER_SEC 1000000000ULL ///< Number of nanoseconds per second.
 

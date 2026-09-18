@@ -202,11 +202,13 @@ typedef enum induct_align_content
  * @brief Flex property type.
  * @typedef induct_flex_t
  *
+ * Should only ever be positive.
+ *
  * @see [https://www.w3.org/TR/css-flexbox-1/#flex-grow-property](W3 CSS Flexbox 1 Flex Grow Property)
  * @see [https://www.w3.org/TR/css-flexbox-1/#flex-shrink-property](W3 CSS Flexbox 1 Flex Shrink Property)
  * @see [https://www.w3.org/TR/css-flexbox-1/#flex-basis-property](W3 CSS Flexbox 1 Flex Basis Property)
  */
-typedef int32_t induct_flex_t;
+typedef double induct_flex_t;
 
 #define INDUCT_FLEX_GROW_INITIAL 0   ///< Initial value for the flex grow property.
 #define INDUCT_FLEX_SHRINK_INITIAL 1 ///< Initial value for the flex shrink property.
@@ -219,9 +221,9 @@ typedef int32_t induct_flex_t;
 
 /**
  * @brief Layout the widget tree.
- * 
+ *
  * @see [https://www.w3.org/TR/css-flexbox-1/#layout-algorithm](W3 CSS Flexbox 1 Layout Algorithm)
- * 
+ *
  * @param widget The root widget to layout.
  * @param viewportWidth The total available width for the root widget.
  * @param viewportHeight The total available height for the root widget.

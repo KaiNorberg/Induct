@@ -38,6 +38,10 @@ struct induct_window
     int32_t shmHeight;
     int32_t width;
     int32_t height;
+    double mouseX;
+    double mouseY;
+    bool mousePressed;
+    bool mouseInside;
     bool shouldClose;
     Atom wmDeleteWindow;
 };
@@ -264,6 +268,17 @@ reduct_t* induct_window_get_reduct(induct_window_t* window)
     return window->reduct;
 }
 
+void induct_window_get_input(induct_window_t* window, induct_window_input_t* input)
+{
+    assert(window != NULL);
+    assert(input != NULL);
+
+    input->mouseX = window->mouseX;
+    input->mouseY = window->mouseY;
+    input->mousePressed = window->mousePressed;
+    input->mouseInside = window->mouseInside;
+}
+
 void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_rect_t src, induct_rect_t dest)
 {
     assert(window != NULL);
@@ -343,20 +358,29 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
             printf("KeyPress: keycode=%u\n", event.xkey.keycode);
             break;
         case MotionNotify:
-            printf("MotionNotify: x=%d y=%d root=(%d,%d) state=0x%x\n", event.xmotion.x, event.xmotion.y,
-                event.xmotion.x_root, event.xmotion.y_root, event.xmotion.state);
+            window->mouseX = (double)event.xmotion.x;
+            window->mouseY = (double)event.xmotion.y;
+            window->mouseInside = true;
             break;
         case ButtonPress:
-            printf("ButtonPress: button=%u at (%d,%d)\n", event.xbutton.button, event.xbutton.x, event.xbutton.y);
+            if (event.xbutton.button == Button1)
+            {
+                window->mousePressed = true;
+                window->mouseX = (double)event.xbutton.x;
+                window->mouseY = (double)event.xbutton.y;
+            }
             break;
         case ButtonRelease:
-            printf("ButtonRelease: button=%u at (%d,%d)\n", event.xbutton.button, event.xbutton.x, event.xbutton.y);
+            if (event.xbutton.button == Button1)
+            {
+                window->mousePressed = false;
+            }
             break;
         case EnterNotify:
-            printf("EnterNotify: mouse entered window\n");
+            window->mouseInside = true;
             break;
         case LeaveNotify:
-            printf("LeaveNotify: mouse left window\n");
+            window->mouseInside = false;
             break;
         case ConfigureNotify:
             window->width = event.xconfigure.width;

@@ -1,6 +1,6 @@
+#include <induct/defs.h>
 #include <induct/format.h>
 #include <induct/renderer.h>
-#include <induct/defs.h>
 #include <induct/view.h>
 #include <induct/widget.h>
 #include <induct/window.h>
@@ -10,6 +10,8 @@
 #include <stdio.h>
 
 #define INDUCT_CONFIG_MAX_STRING 256
+
+#define INDUCT_ANIMATION_FRAME_INTERVAL (INDUCT_NSEC_PER_SEC / 60)
 
 typedef struct
 {
@@ -50,22 +52,42 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
         while (!induct_window_should_close(window))
         {
-            induct_window_poll_events(window, INDUCT_NSEC_PER_SEC);
+            uint64_t timeout = INDUCT_NSEC_PER_SEC;
+            uint64_t deadline = induct_widget_deadline(root);
+            if (deadline != 0)
+            {
+                uint64_t untilDeadline = induct_window_now(window);
+                timeout = (deadline > untilDeadline) ? deadline - untilDeadline : 0;
+                if (timeout > INDUCT_ANIMATION_FRAME_INTERVAL)
+                {
+                    timeout = INDUCT_ANIMATION_FRAME_INTERVAL;
+                }
+            }
 
-            uint64_t start = induct_window_now(window);
+            induct_window_poll_events(window, timeout);
 
-            induct_view_call(reduct, view, state, &root);
+            induct_window_input_t input;
+            induct_window_get_input(window, &input);
+            induct_view_input(reduct, root, &input);
+
+            uint64_t now = induct_window_now(window);
+            uint64_t start = now;
+
+            induct_view_call(reduct, view, state, now, &root);
 
             int32_t windowWidth;
             int32_t windowHeight;
             induct_window_get_size(window, &windowWidth, &windowHeight);
-            induct_format_layout(root, (double)windowWidth, (double)windowHeight, induct_window_now(window));
+
+            induct_widget_advance(root, now);
+
+            induct_format_layout(root, (double)windowWidth, (double)windowHeight, now);
 
             induct_renderer_begin_frame(renderer);
 
             induct_renderer_push_target(renderer, texture);
 
-            induct_renderer_render(renderer, root, induct_window_now(window));
+            induct_renderer_render(renderer, root, now);
 
             induct_renderer_pop_target(renderer);
 
@@ -76,7 +98,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
             uint64_t end = induct_window_now(window);
             double frameTime = (double)(end - start) / (double)INDUCT_NSEC_PER_SEC;
-            printf("new frame, fps=%d\n", frameTime > 0.0 ? (int)(1.0 / frameTime) : 0);
+            printf("new frame, effective fps=%d\n", frameTime > 0.0 ? (int)(1.0 / frameTime) : 0);
         }
     }
 

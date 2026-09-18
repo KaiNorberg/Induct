@@ -200,9 +200,9 @@ static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizon
             horizontal ? induct_format_horizontal_extra(&childProps) : induct_format_vertical_extra(&childProps);
 
         double content;
-        if (parallel && childProps.flexBasis >= 0)
+        if (parallel && childProps.flexBasis >= 0.0)
         {
-            content = (double)childProps.flexBasis;
+            content = childProps.flexBasis;
         }
         else
         {
@@ -228,8 +228,7 @@ static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizon
     {
         return induct_format_measure_cache(widget, horizontal, largest);
     }
-    return induct_format_measure_cache(widget, horizontal,
-        (itemCount > 1) ? sum + (double)(itemCount - 1) * gap : sum);
+    return induct_format_measure_cache(widget, horizontal, (itemCount > 1) ? sum + (double)(itemCount - 1) * gap : sum);
 }
 
 static void induct_format_clear(induct_widget_t* widget)
@@ -296,7 +295,8 @@ static uint32_t induct_format_collect_lines(induct_flex_item_t* items, uint32_t 
 static void induct_format_resolve_flexible_lengths(induct_flex_item_t* items, uint32_t count, double innerMain,
     double gap)
 {
-    /// @see [https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths](W3 CSS Flexbox 1 - Resolve Flexible Lengths)
+    /// @see [https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths](W3 CSS Flexbox 1 - Resolve Flexible
+    /// Lengths)
 
     double gapTotal = (count > 1) ? (double)(count - 1) * gap : 0.0;
 
@@ -496,11 +496,11 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
         item->minCross = axis.horizontal ? item->props.minHeight : item->props.minWidth;
         item->maxCross = axis.horizontal ? item->props.maxHeight : item->props.maxWidth;
 
-        item->grow = (double)item->props.flexGrow;
-        item->shrink = (double)item->props.flexShrink;
+        item->grow = item->props.flexGrow;
+        item->shrink = item->props.flexShrink;
 
-        item->basis = (item->props.flexBasis >= 0) ? (double)item->props.flexBasis
-                                                   : induct_format_intrinsic_size(child, axis.horizontal, now);
+        item->basis = (item->props.flexBasis >= 0.0) ? item->props.flexBasis
+                                                     : induct_format_intrinsic_size(child, axis.horizontal, now);
 
         item->hypotheticalMain = REDUCT_CLAMP(item->basis, item->minMain, item->maxMain);
         if (item->hypotheticalMain < 0.0)
@@ -772,10 +772,10 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
 
             double mainSize = item->targetMain + item->mainBox;
             double crossSize = item->usedCross + item->crossBox;
-            double oldMainSize =
-                axis.horizontal ? item->widget->layout.right - item->widget->layout.left : item->widget->layout.bottom - item->widget->layout.top;
-            double oldCrossSize =
-                axis.horizontal ? item->widget->layout.bottom - item->widget->layout.top : item->widget->layout.right - item->widget->layout.left;
+            double oldMainSize = axis.horizontal ? item->widget->layout.right - item->widget->layout.left
+                                                 : item->widget->layout.bottom - item->widget->layout.top;
+            double oldCrossSize = axis.horizontal ? item->widget->layout.bottom - item->widget->layout.top
+                                                  : item->widget->layout.right - item->widget->layout.left;
 
             if (axis.horizontal)
             {
@@ -818,8 +818,9 @@ void induct_format_layout(induct_widget_t* widget, double viewportWidth, double 
         induct_widget_mark_dirty(widget, INDUCT_DIRTY_LAYOUT);
     }
 
-    if ((widget->dirty & (INDUCT_DIRTY_PROPS | INDUCT_DIRTY_STRUCTURE | INDUCT_DIRTY_MEASURE_WIDTH |
-        INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT)) == 0)
+    if ((widget->dirty &
+            (INDUCT_DIRTY_PROPS | INDUCT_DIRTY_STRUCTURE | INDUCT_DIRTY_MEASURE_WIDTH | INDUCT_DIRTY_MEASURE_HEIGHT |
+                INDUCT_DIRTY_LAYOUT)) == 0)
     {
         return;
     }

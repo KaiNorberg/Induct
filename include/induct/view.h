@@ -31,21 +31,28 @@
  *
  * ## UI State
  *
- * The state itself is user-defined, but will always contain some Induct defined values whose keys always start with the "ui-" prefix, as such that prefix should be considered reserved.
+ * The state itself is user-defined, but will always contain some Induct defined values whose keys always start with the
+ * "ui-" prefix, as such that prefix should be considered reserved.
  *
  * Included below is a list of all global UI state keys.
  *
  * ### ui-hover-id
  *
- * The ID of the widget currently under the mouse cursor.
+ * The ID of the widget currently under the mouse cursor, or false if the pointer is over no widget.
+ * A hovered widget without an ID resolves to the nearest self-or-ancestor with an ID, such that
+ * hovering the label of a button reports the button.
  *
  * ### ui-focus-id
  *
- * The ID of the widget that currently has keyboard focus.
+ * The ID of the widget that currently has keyboard focus, or false if no widget has focus. Focus is
+ * acquired by clicking a widget, or one of its descendants, whose nearest self-or-ancestor is
+ * `focusable`.
  *
  * ### ui-active-id
  *
- * The ID of the widget currently being interacted with (e.g., a button being held down).
+ * The ID of the widget currently being interacted with (e.g., a button being held down), or false if
+ * no widget is active. The active widget persists from press until release, even if the pointer moves
+ * off of it.
  *
  * ### ui-mouse-x
  *
@@ -141,7 +148,7 @@
  *
  * - **Value:** number
  * - **Units:** Logical pixels
- * - **Initial:** 0
+ * - **Initial:** Auto
  * - **Required:** No
  *
  * @see [https://www.w3.org/TR/css-flexbox-1/#flex-basis-property](W3 CSS Flexbox 1 Flex Basis Property)
@@ -303,6 +310,40 @@
  * - **Initial:** 0x00000000
  * - **Required:** No
  *
+ * ## transition
+ *
+ * - **Value:** number
+ * - **Units:** Milliseconds
+ * - **Initial:** 0
+ * - **Required:** No
+ *
+ * Duration of the transition applied when the properties of the widget change. When zero, changed
+ * properties apply immediately. When positive, all changed properties transition from their current
+ * effective values to the new ones over this duration, following `transition-easing`. Properties that
+ * cannot be interpolated, such as enums and integers, are applied immediately.
+ *
+ * @see [https://www.w3.org/TR/css-transitions-1/#transition-duration-property](W3 CSS Transitions 1)
+ *
+ * ## transition-easing
+ *
+ * - **Value:** atom
+ * - **Values:** `linear`, `ease-in`, `ease-out`, `ease-in-out`
+ * - **Initial:** `ease-in-out` when `transition` is positive, `linear` otherwise
+ * - **Required:** No
+ *
+ * Easing curve applied to the transition. Following a cubic bezier from (0, 0) to (1, 1).
+ *
+ * @see [https://www.w3.org/TR/css-easing-1/](W3 CSS Easing 1)
+ *
+ * ## focusable
+ *
+ * - **Value:** bool
+ * - **Initial:** `false`
+ * - **Required:** No
+ *
+ * Whether the widget may receive keyboard focus. Clicking a widget, or one of its descendants,
+ * focuses the nearest self-or-ancestor with a `focusable` value of `true`.
+ *
  * @{
  */
 
@@ -312,9 +353,21 @@
  * @param reduct Pointer to the Reduct structure.
  * @param callable Handle to the view function to call.
  * @param state Handle of the current application state to pass to the view function.
- * @param root Output pointer to the root of a widget tree, this tree will be updated to the new widget tree, can be `NULL`.
+ * @param now The current monotonic time in nanoseconds, used to start transitions on changed properties.
+ * @param root Output pointer to the root of a widget tree, this tree will be updated to the new widget tree, can be
+ * `NULL`.
  */
-void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, induct_widget_t** root);
+void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
+    induct_widget_t** root);
+
+/**
+ * @brief Update the UI state of the widget tree from user input.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param root The root widget of the tree, or `NULL`.
+ * @param input Pointer to an `induct_view_input_t` describing the current input.
+ */
+void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_window_input_t* input);
 
 /** @} */
 

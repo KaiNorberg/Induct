@@ -4,8 +4,8 @@
     ("surface"  "window")
     ("renderer" "software")
     ("title"    "Counter")
-    ("width"    400)
-    ("height"   300)
+    ("width"    1000)
+    ("height"   1000)
 )))
 
 (def state (
@@ -15,6 +15,7 @@
 (def view (lambda (state)
     (induct.vstack
         (induct.text
+            ("id" "text")
             ("content" state.counter)
             ("background" 0xFF_00_00_00)
             ("flex-grow" 2)
@@ -23,7 +24,7 @@
             ("id" "decrement-button")
             ("label" "-")
             ("on-click" (lambda (state) (update-in state "counter" (- state.counter 1))))
-            ("flex-grow" 1)
+            ("flex-grow" (if (== state.ui-active-id "decrement-button") 2 1))
         )
         (induct.button state
             ("id" "increment-button")

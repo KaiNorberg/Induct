@@ -13,6 +13,7 @@ typedef struct induct_widget_raw
     reduct_atom_t* flexDirection;
     reduct_atom_t* flexWrap;
     reduct_atom_t* justifyContent;
+    reduct_atom_t* transitionEasing;
     reduct_list_t* children;
     induct_widget_props_t props;
 } induct_widget_raw_t;
@@ -33,10 +34,10 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("flex-direction", induct_widget_raw_t, flexDirection, ATOM),
         REDUCT_SCHEMA_FIELD("flex-wrap", induct_widget_raw_t, flexWrap, ATOM),
         REDUCT_SCHEMA_FIELD("justify-content", induct_widget_raw_t, justifyContent, ATOM),
-        REDUCT_SCHEMA_FIELD("flex-basis", induct_widget_raw_t, props.flexBasis, INT),
-        REDUCT_SCHEMA_FIELD("flex-grow", induct_widget_raw_t, props.flexGrow, INT),
-        REDUCT_SCHEMA_FIELD("flex-shrink", induct_widget_raw_t, props.flexShrink, INT),
-        REDUCT_SCHEMA_FIELD_ARRAY("flex", induct_widget_raw_t, props.flex, INT),
+        REDUCT_SCHEMA_FIELD("flex-basis", induct_widget_raw_t, props.flexBasis, FLOAT),
+        REDUCT_SCHEMA_FIELD("flex-grow", induct_widget_raw_t, props.flexGrow, FLOAT),
+        REDUCT_SCHEMA_FIELD("flex-shrink", induct_widget_raw_t, props.flexShrink, FLOAT),
+        REDUCT_SCHEMA_FIELD_ARRAY("flex", induct_widget_raw_t, props.flex, FLOAT),
         REDUCT_SCHEMA_FIELD("row-gap", induct_widget_raw_t, props.rowGap, FLOAT),
         REDUCT_SCHEMA_FIELD("column-gap", induct_widget_raw_t, props.columnGap, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("gap", induct_widget_raw_t, props.gap, FLOAT),
@@ -66,6 +67,9 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("border-width-bottom", induct_widget_raw_t, props.borderWidthBottom, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("border-width", induct_widget_raw_t, props.borderWidth, FLOAT),
         REDUCT_SCHEMA_FIELD("background", induct_widget_raw_t, props.background.argb, UINT),
+        REDUCT_SCHEMA_FIELD("transition", induct_widget_raw_t, props.transition, FLOAT),
+        REDUCT_SCHEMA_FIELD("transition-easing", induct_widget_raw_t, transitionEasing, ATOM),
+        REDUCT_SCHEMA_FIELD("focusable", induct_widget_raw_t, props.focusable, BOOL),
         REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, LIST)};
 
     return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
@@ -266,6 +270,36 @@ static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_
     {
         REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-self'");
     }
+
+    if (raw->transitionEasing != NULL)
+    {
+        raw->transitionEasing = reduct_atom_ensure_interned(reduct, raw->transitionEasing);
+    }
+
+    if (raw->transitionEasing == ctx->linear)
+    {
+        raw->props.transitionEasing = INDUCT_WIDGET_EASING_LINEAR;
+    }
+    else if (raw->transitionEasing == ctx->easeIn)
+    {
+        raw->props.transitionEasing = INDUCT_WIDGET_EASING_IN;
+    }
+    else if (raw->transitionEasing == ctx->easeOut)
+    {
+        raw->props.transitionEasing = INDUCT_WIDGET_EASING_OUT;
+    }
+    else if (raw->transitionEasing == ctx->easeInOut)
+    {
+        raw->props.transitionEasing = INDUCT_WIDGET_EASING_IN_OUT;
+    }
+    else if (raw->transitionEasing != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'transition-easing'");
+    }
+    else if (raw->props.transition > 0.0)
+    {
+        raw->props.transitionEasing = INDUCT_WIDGET_EASING_IN_OUT;
+    }
 }
 
 static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, reduct_handle_t handle,
@@ -295,16 +329,16 @@ static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, re
     induct_view_parse_enums(root, out);
 }
 
-static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, induct_widget_t* widget)
+static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, induct_widget_t* widget, uint64_t now)
 {
 
     induct_widget_raw_t newProps;
     induct_view_parse(reduct, widget, handle, &newProps);
 
-    if (widget->id != newProps.id || memcmp(&widget->props, &newProps.props, sizeof(induct_widget_props_t)) != 0)
+    if (widget->id != newProps.id || memcmp(&widget->animTarget, &newProps.props, sizeof(induct_widget_props_t)) != 0)
     {
         induct_widget_set_id(reduct, widget, newProps.id);
-        induct_widget_set_props(reduct, widget, &newProps.props);
+        induct_widget_set_props(reduct, widget, &newProps.props, now);
         induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
     }
 
@@ -319,7 +353,7 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
             currentChild = induct_widget_new_child(reduct, widget);
         }
         nextChild = currentChild->sibling;
-        induct_view_update(reduct, newProps.children->handles[i], currentChild);
+        induct_view_update(reduct, newProps.children->handles[i], currentChild, now);
         currentChild = nextChild;
     }
 
@@ -336,7 +370,115 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
     }
 }
 
-void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, induct_widget_t** root)
+static reduct_atom_t* induct_view_nearest_id(induct_widget_t* widget)
+{
+    for (induct_widget_t* current = widget; current != NULL; current = current->parent)
+    {
+        if (current->id != NULL)
+        {
+            return current->id;
+        }
+    }
+
+    return NULL;
+}
+
+static void induct_view_condition_chain(induct_widget_t* widget, induct_widget_condition_t condition)
+{
+    for (induct_widget_t* current = widget; current != NULL; current = current->parent)
+    {
+        current->condition |= condition;
+    }
+}
+
+static void induct_view_conditions_clear(induct_widget_t* widget)
+{
+    if (widget == NULL)
+    {
+        return;
+    }
+
+    widget->condition &=
+        ~(INDUCT_WIDGET_CONDITION_HOVERED | INDUCT_WIDGET_CONDITION_ACTIVE | INDUCT_WIDGET_CONDITION_FOCUSED);
+
+    for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
+    {
+        induct_view_conditions_clear(child);
+    }
+}
+
+void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_window_input_t* input)
+{
+    REDUCT_UNUSED(reduct);
+
+    if (root == NULL)
+    {
+        return;
+    }
+
+    assert(input != NULL);
+
+    induct_widget_ctx_t* ctx = root->ctx;
+
+    ctx->mouseX = input->mouseX;
+    ctx->mouseY = input->mouseY;
+    ctx->mousePressed = input->mousePressed;
+    ctx->mouseInside = input->mouseInside;
+
+    ctx->hovered = input->mouseInside ? induct_widget_hit_test(root, input->mouseX, input->mouseY) : NULL;
+
+    if (input->mousePressed && !ctx->prevPressed)
+    {
+        ctx->active = ctx->hovered;
+
+        ctx->focused = NULL;
+        for (induct_widget_t* current = ctx->hovered; current != NULL; current = current->parent)
+        {
+            if (current->animTarget.focusable)
+            {
+                ctx->focused = current;
+                break;
+            }
+        }
+    }
+    else if (!input->mousePressed && ctx->prevPressed)
+    {
+        ctx->active = NULL;
+    }
+
+    ctx->prevPressed = input->mousePressed;
+
+    induct_view_conditions_clear(root);
+    if (ctx->hovered != NULL)
+    {
+        induct_view_condition_chain(ctx->hovered, INDUCT_WIDGET_CONDITION_HOVERED);
+    }
+    if (ctx->active != NULL)
+    {
+        induct_view_condition_chain(ctx->active, INDUCT_WIDGET_CONDITION_ACTIVE);
+    }
+    if (ctx->focused != NULL)
+    {
+        induct_view_condition_chain(ctx->focused, INDUCT_WIDGET_CONDITION_FOCUSED);
+    }
+}
+
+static reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_ctx_t* ctx)
+{
+    reduct_atom_t* hoverId = induct_view_nearest_id(ctx->hovered);
+    reduct_atom_t* activeId = induct_view_nearest_id(ctx->active);
+    reduct_atom_t* focusId = induct_view_nearest_id(ctx->focused);
+
+    return REDUCT_HANDLE_CREATE_ALIST(reduct, 6, "ui-hover-id",
+        (hoverId != NULL) ? REDUCT_HANDLE_FROM_ATOM(hoverId) : REDUCT_HANDLE_NIL(reduct), "ui-active-id",
+        (activeId != NULL) ? REDUCT_HANDLE_FROM_ATOM(activeId) : REDUCT_HANDLE_NIL(reduct), "ui-focus-id",
+        (focusId != NULL) ? REDUCT_HANDLE_FROM_ATOM(focusId) : REDUCT_HANDLE_NIL(reduct), "ui-mouse-x",
+        REDUCT_HANDLE_FROM_NUMBER(ctx->mouseX), "ui-mouse-y", REDUCT_HANDLE_FROM_NUMBER(ctx->mouseY),
+        "ui-mouse-pressed", REDUCT_HANDLE_FROM_BOOL(reduct, ctx->mousePressed));
+}
+
+void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
+    induct_widget_t** root)
 {
     assert(reduct != NULL);
     assert(root != NULL);
@@ -346,6 +488,15 @@ void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_
         *root = induct_widget_new(reduct, NULL);
     }
 
-    reduct_handle_t result = reduct_eval_call(reduct, callable, 1, &state);
-    induct_view_update(reduct, result, *root);
+    reduct_handle_t uiState = induct_view_ui_state(reduct, (*root)->ctx);
+
+    reduct_handle_t input = uiState;
+    if (REDUCT_HANDLE_IS_LIST(state))
+    {
+        reduct_handle_t argv[2] = {state, uiState};
+        input = reduct_merge(reduct, 2, argv);
+    }
+
+    reduct_handle_t result = reduct_eval_call(reduct, callable, 1, &input);
+    induct_view_update(reduct, result, *root, now);
 }
