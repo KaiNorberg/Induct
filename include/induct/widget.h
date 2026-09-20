@@ -1,6 +1,7 @@
 #ifndef INDUCT_WIDGET_H
 #define INDUCT_WIDGET_H 1
 
+#include <induct/font.h>
 #include <induct/format.h>
 #include <induct/renderer.h>
 #include <reduct/reduct.h>
@@ -204,6 +205,8 @@ typedef struct
         double borderWidth[4];
     };
     induct_pixel_t background;
+    induct_pixel_t color;
+    double fontSize;
     bool focusable;
     double transition;
     induct_widget_easing_t transitionEasing;
@@ -249,6 +252,8 @@ typedef struct induct_widget_ctx
     struct induct_widget* hovered;
     struct induct_widget* active;
     struct induct_widget* focused;
+    induct_text_t* text;
+    induct_font_t* font;
     bool prevPressed;
 } induct_widget_ctx_t;
 
@@ -280,6 +285,7 @@ typedef enum induct_dirty
 typedef struct induct_widget
 {
     reduct_atom_t* id;
+    reduct_atom_t* content;
     induct_rect_t layout; ///< The box of the widget computed by `induct_format_layout()`.
     induct_dirty_t dirty;
     double intrinsicWidth;  ///< Cached intrinsic width, valid while `INDUCT_DIRTY_MEASURE_WIDTH` is clear.
@@ -342,6 +348,24 @@ void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags);
  * @param id The new ID atom.
  */
 void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* id);
+
+/**
+ * @brief Set the text content of a widget.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param widget Pointer to the widget to set the content of.
+ * @param content Pointer to the interned atom holding the content, can be `NULL`.
+ */
+void induct_widget_set_content(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* content);
+
+/**
+ * @brief Attach a text context and font to the widget tree.
+ *
+ * @param root Pointer to the root widget of the tree.
+ * @param text Pointer to the global text management context, can be `NULL`.
+ * @param font Pointer to the font content is drawn with, can be `NULL`.
+ */
+void induct_widget_attach_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font);
 
 /**
  * @brief Get the current effective properties of a widget.

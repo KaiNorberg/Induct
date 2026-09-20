@@ -30,6 +30,7 @@ endif()
 
 set(INDUCT_SOURCES
     src/format.c
+    src/font.c
     src/main.c
     src/window.c
     src/renderer_software.c
@@ -55,6 +56,9 @@ if(UNIX AND NOT APPLE)
     target_include_directories(induct PRIVATE ${X11_INCLUDE_DIR})
     target_link_libraries(induct PRIVATE ${X11_LIBRARIES})
 endif()
+
+find_package(Freetype REQUIRED)
+target_link_libraries(induct PRIVATE Freetype::Freetype)
 
 target_include_directories(induct PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

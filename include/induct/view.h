@@ -78,7 +78,7 @@
  *
  * - **Value:** atom
  * - **Initial:** None
- * - **Required:** Yes
+ * - **Required:** No
  *
  * ### children
  *
@@ -302,6 +302,32 @@
  * - **Required:** No
  *
  * @see [https://www.w3.org/TR/css-backgrounds-3/#propdef-border-width](W3 CSS Backgrounds 3 Border Width)
+ *
+ * ## content
+ *
+ * Text content of the widget.
+ *
+ * - **Value:** atom
+ * - **Initial:** None
+ * - **Required:** No
+ *
+ * ## color
+ *
+ * The color text is drawn with.
+ *
+ * - **Value:** number
+ * - **Units:** ARGB
+ * - **Initial:** 0xFFFFFFFF
+ * - **Required:** No
+ *
+ * ## font-size
+ *
+ * The size text is drawn with.
+ *
+ * - **Value:** number
+ * - **Units:** Logical pixels
+ * - **Initial:** 16.0
+ * - **Required:** No
  *
  * ## background
  *

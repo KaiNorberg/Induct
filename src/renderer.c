@@ -1,5 +1,6 @@
 #include "induct/rect.h"
 #include <induct/renderer.h>
+#include <induct/font.h>
 #include <induct/widget.h>
 
 #include <stdio.h>
@@ -49,7 +50,7 @@ void induct_renderer_free(induct_renderer_t* renderer)
     free(renderer);
 }
 
-static void induct_renderer_render_widget(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now)
+static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now)
 {
     induct_box_t box;
 
@@ -62,17 +63,71 @@ static void induct_renderer_render_widget(induct_renderer_t* renderer, induct_wi
 
     induct_renderer_draw_box(renderer, widget->layout, &box);
 
+   if (widget->content != NULL && widget->ctx->font != NULL)
+    {
+        induct_font_metrics_t metrics;
+        induct_font_get_metrics(widget->ctx->font, props.fontSize, &metrics);
+
+        induct_rect_t box;
+        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, &box);
+        const double textWidth = INDUCT_RECT_WIDTH(box);
+        const double textHeight = metrics.ascent + metrics.descent;
+
+        const double left = widget->layout.left + props.borderWidthLeft + props.paddingLeft;
+        const double top = widget->layout.top + props.borderWidthTop + props.paddingTop;
+        const double right = widget->layout.right - props.borderWidthRight - props.paddingRight;
+        const double bottom = widget->layout.bottom - props.borderWidthBottom - props.paddingBottom;
+        const double width = right > left ? right - left : 0.0;
+        const double height = bottom > top ? bottom - top : 0.0;
+
+        const bool column = (props.flexDirection == INDUCT_FLEX_DIRECTION_COLUMN
+            || props.flexDirection == INDUCT_FLEX_DIRECTION_COLUMN_REVERSE);
+
+        const double mainSpace = column ? height - textHeight : width - textWidth;
+        const double crossSpace = column ? width - textWidth : height - textHeight;
+
+        double mainOffset = 0.0;
+        if (props.justifyContent == INDUCT_JUSTIFY_CONTENT_CENTER)
+        {
+            mainOffset = mainSpace * 0.5;
+        }
+        else if (props.justifyContent == INDUCT_JUSTIFY_CONTENT_FLEX_END)
+        {
+            mainOffset = mainSpace;
+        }
+
+        double crossOffset = 0.0;
+        if (props.alignItems == INDUCT_ALIGN_ITEMS_CENTER)
+        {
+            crossOffset = crossSpace * 0.5;
+        }
+        else if (props.alignItems == INDUCT_ALIGN_ITEMS_FLEX_END)
+        {
+            crossOffset = crossSpace;
+        }
+
+        const induct_rect_t clip = INDUCT_RECT(left, top, width, height);
+
+        induct_renderer_push_clip(renderer, clip);
+        induct_renderer_push_blend_mode(renderer, INDUCT_BLEND_ALPHA);
+        induct_renderer_draw_text(renderer, widget->ctx->font, props.fontSize,
+            clip.left + (column ? crossOffset : mainOffset), clip.top + (column ? mainOffset : crossOffset) + metrics.ascent,
+            widget->content->string, props.color);
+        induct_renderer_pop_blend_mode(renderer);
+        induct_renderer_pop_clip(renderer);
+    }
+
     induct_widget_t* child = widget->children;
     while (child != NULL)
     {
-        induct_renderer_render_widget(renderer, child, now);
+        induct_renderer_draw_widget_widget(renderer, child, now);
         child = child->sibling;
     }
 
     widget->dirty = INDUCT_DIRTY_NONE;
 }
 
-bool induct_renderer_render(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now)
+bool induct_renderer_draw_widget(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now)
 {
     // Dirtiness always propagates to the root.
     if (widget == NULL || (widget->dirty & INDUCT_DIRTY_RENDER) == 0)
@@ -80,6 +135,38 @@ bool induct_renderer_render(induct_renderer_t* renderer, induct_widget_t* widget
         return false;
     }
 
-    induct_renderer_render_widget(renderer, widget, now);
+    induct_renderer_draw_widget_widget(renderer, widget, now);
     return true;
+}
+
+void induct_renderer_draw_text(induct_renderer_t* renderer, induct_font_t* font, double size, double x, double y,
+    const char* string, induct_pixel_t color)
+{
+    if (string == NULL)
+    {
+        return;
+    }
+
+    double pen = 0;
+    const char* c = string;
+    while (*c != '\0')
+    {
+        uint32_t length = 0;
+        const uint32_t codepoint = induct_font_decode_utf8(c, &length);
+        c += length;
+
+        induct_glyph_t glyph;
+        induct_font_get_glyph(font, size, codepoint, &glyph);
+
+        if (INDUCT_RECT_VALID(glyph.rect))
+        {
+            const double left = floor(x + pen + glyph.bearingX + 0.5);
+            const double top = floor(y - glyph.bearingY + 0.5);
+            induct_renderer_draw_texture(renderer,
+                INDUCT_RECT(left, top, INDUCT_RECT_WIDTH(glyph.rect), INDUCT_RECT_HEIGHT(glyph.rect)),
+                glyph.rect, glyph.atlas, color);
+        }
+
+        pen += glyph.advance;
+    }
 }

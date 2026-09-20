@@ -147,6 +147,8 @@ static const induct_widget_field_t fields[] = {
     INDUCT_WIDGET_FIELD(borderWidthRight, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(borderWidthBottom, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(background, INDUCT_WIDGET_FIELD_PIXEL, false),
+    INDUCT_WIDGET_FIELD(fontSize, INDUCT_WIDGET_FIELD_DOUBLE, true),
+    INDUCT_WIDGET_FIELD(color, INDUCT_WIDGET_FIELD_PIXEL, false),
     INDUCT_WIDGET_FIELD(focusable, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(transition, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(transitionEasing, INDUCT_WIDGET_FIELD_DISCRETE, false),
@@ -509,6 +511,31 @@ void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom
     reduct_atom_release(reduct, widget->id);
     widget->id = id;
     reduct_atom_retain(reduct, widget->id);
+}
+
+void induct_widget_set_content(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* content)
+{
+    assert(widget != NULL);
+
+    if (widget->content == content)
+    {
+        return;
+    }
+
+    reduct_atom_release(reduct, widget->content);
+    widget->content = content;
+    reduct_atom_retain(reduct, widget->content);
+
+    induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
+}
+
+void induct_widget_attach_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font)
+{
+    assert(root != NULL);
+    assert(root->parent == NULL);
+
+    root->ctx->text = text;
+    root->ctx->font = font;
 }
 
 void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props, uint64_t now)

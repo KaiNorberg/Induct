@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+struct induct_font;
 struct induct_widget;
 struct induct_renderer_backend;
 
@@ -42,6 +43,16 @@ typedef enum
     INDUCT_BLEND_NONE,
     INDUCT_BLEND_ALPHA,
 } induct_blend_mode_t;
+
+/**
+ * @brief Texture filter enumeration.
+ * @enum induct_filter_t
+ */
+typedef enum
+{
+    INDUCT_FILTER_NEAREST,
+    INDUCT_FILTER_LINEAR,
+} induct_filter_t;
 
 /**
  * @brief Box structure for rendering widgets.
@@ -105,12 +116,16 @@ typedef struct induct_renderer_backend
     induct_texture_t (*create_texture)(struct induct_renderer* renderer, uint32_t width, uint32_t height,
         const induct_pixel_t* pixels);
     void (*destroy_texture)(struct induct_renderer* renderer, induct_texture_t texture);
+    void (*update_texture)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t rect,
+        const induct_pixel_t* pixels);
     void (*push_target)(struct induct_renderer* renderer, induct_texture_t texture);
     void (*pop_target)(struct induct_renderer* renderer);
     void (*push_clip)(struct induct_renderer* renderer, induct_rect_t rect);
     void (*pop_clip)(struct induct_renderer* renderer);
     void (*push_blend_mode)(struct induct_renderer* renderer, induct_blend_mode_t mode);
     void (*pop_blend_mode)(struct induct_renderer* renderer);
+    void (*push_filter)(struct induct_renderer* renderer, induct_filter_t filter);
+    void (*pop_filter)(struct induct_renderer* renderer);
     void (*begin_frame)(struct induct_renderer* renderer);
     void (*end_frame)(struct induct_renderer* renderer);
     void (*blit_to_window)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t src,
@@ -164,10 +179,29 @@ void induct_renderer_free(induct_renderer_t* renderer);
  * @return Whether the tree was damaged and has been redrawn. When false, the previous frame is still
  * valid and does not need to be presented to the window.
  */
-bool induct_renderer_render(induct_renderer_t* renderer, struct induct_widget* widget, uint64_t now);
+bool induct_renderer_draw_widget(induct_renderer_t* renderer, struct induct_widget* widget, uint64_t now);
+
+/**
+ * @brief Draw a string of text.
+ *
+ * The point (x, y) specifies the start of the pen, positioned on the baseline.
+ *
+ * @param renderer The renderer instance.
+ * @param font The font.
+ * @param size The size of the text in pixels.
+ * @param x Horizontal coordinate of the pen start, on the baseline.
+ * @param y Vertical coordinate of the pen start, on the baseline.
+ * @param string The string to draw.
+ * @param color The color to draw the text with.
+ */
+void induct_renderer_draw_text(induct_renderer_t* renderer, struct induct_font* font, double size, double x, double y,
+    const char* string, induct_pixel_t color);
 
 /**
  * @brief Create a texture from raw pixel data.
+ *
+ * Textures cannot be resized in place. To resize a texture, create a new texture with the desired size and
+ * destroy the old one.
  *
  * @param renderer The renderer instance.
  * @param width The width of the texture.
@@ -184,12 +218,32 @@ static inline induct_texture_t induct_renderer_create_texture(induct_renderer_t*
 /**
  * @brief Destroy a texture.
  *
+ * The texture ID may be reused by later texture creations.
+ *
  * @param renderer The renderer instance.
  * @param texture The ID of the texture to destroy.
  */
 static inline void induct_renderer_destroy_texture(induct_renderer_t* renderer, induct_texture_t texture)
 {
     renderer->backend->destroy_texture(renderer, texture);
+}
+
+/**
+ * @brief Update a region of a texture with new pixel data.
+ *
+ * The rectangle must be fully within the bounds of the texture. The pixel data is expected to be tightly
+ * packed, row-major, with a width of `INDUCT_RECT_WIDTH(rect)` pixels and a height of
+ * `INDUCT_RECT_HEIGHT(rect)` rows.
+ *
+ * @param renderer The renderer instance.
+ * @param texture The ID of the texture to update.
+ * @param rect The rectangle within the texture to update.
+ * @param pixels The raw pixel data.
+ */
+static inline void induct_renderer_update_texture(induct_renderer_t* renderer, induct_texture_t texture,
+    induct_rect_t rect, const induct_pixel_t* pixels)
+{
+    renderer->backend->update_texture(renderer, texture, rect, pixels);
 }
 
 /**
@@ -256,6 +310,30 @@ static inline void induct_renderer_push_blend_mode(induct_renderer_t* renderer, 
 static inline void induct_renderer_pop_blend_mode(induct_renderer_t* renderer)
 {
     renderer->backend->pop_blend_mode(renderer);
+}
+
+/**
+ * @brief Push a texture filter onto the stack.
+ *
+ * The filter controls how textures are sampled by `induct_renderer_draw_texture()`. When the stack is empty,
+ * the default filter is `INDUCT_FILTER_LINEAR`.
+ *
+ * @param renderer The renderer instance.
+ * @param filter The filter to push.
+ */
+static inline void induct_renderer_push_filter(induct_renderer_t* renderer, induct_filter_t filter)
+{
+    return renderer->backend->push_filter(renderer, filter);
+}
+
+/**
+ * @brief Pop a texture filter from the stack.
+ *
+ * @param renderer The renderer instance.
+ */
+static inline void induct_renderer_pop_filter(induct_renderer_t* renderer)
+{
+    renderer->backend->pop_filter(renderer);
 }
 
 /**
@@ -380,6 +458,11 @@ static inline void induct_renderer_draw_circle_border(induct_renderer_t* rendere
 
 /**
  * @brief Draw a texture to a destination rectangle.
+ *
+ * The tint is applied such that each channel of the sampled texel is multiplied by the
+ * corresponding channel of the tint, meaning `INDUCT_PIXEL_WHITE` leaves the texel unchanged.
+ *
+ * The current blend mode and filter will be applied.
  *
  * @param renderer The renderer instance.
  * @param dest The destination rectangle.

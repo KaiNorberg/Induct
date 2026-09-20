@@ -1,4 +1,5 @@
 #include <induct/defs.h>
+#include <induct/font.h>
 #include <induct/format.h>
 #include <induct/renderer.h>
 #include <induct/view.h>
@@ -8,6 +9,7 @@
 #include <reduct/reduct.h>
 #include <reduct/schema.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #define INDUCT_CONFIG_MAX_STRING 256
 
@@ -18,6 +20,7 @@ typedef struct
     char surface[INDUCT_CONFIG_MAX_STRING];
     char renderer[INDUCT_CONFIG_MAX_STRING];
     char title[INDUCT_CONFIG_MAX_STRING];
+    char font[INDUCT_CONFIG_MAX_STRING];
     int32_t width;
     int32_t height;
 } induct_config_t;
@@ -42,6 +45,8 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
     induct_renderer_t* renderer = NULL;
     induct_texture_t texture = INDUCT_TEXTURE_INVALID;
     induct_widget_t* root = NULL;
+    induct_text_t* text = NULL;
+    induct_font_t* font = NULL;
 
     reduct_error_t error = REDUCT_ERROR();
     REDUCT_ERROR_TRY(reduct, &error)
@@ -49,6 +54,12 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
         window = induct_window_new(reduct, config.title, config.width, config.height);
         renderer = induct_renderer_new(window, config.renderer);
         texture = induct_renderer_create_texture(renderer, config.width, config.height, NULL);
+
+        if (config.font[0] != '\0')
+        {
+            text = induct_text_new(reduct, renderer);
+            font = induct_font_new(text, config.font);
+        }
 
         while (!induct_window_should_close(window))
         {
@@ -75,6 +86,8 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
             induct_view_call(reduct, view, state, now, &root);
 
+            induct_widget_attach_text(root, text, font);
+
             int32_t windowWidth;
             int32_t windowHeight;
             induct_window_get_size(window, &windowWidth, &windowHeight);
@@ -87,7 +100,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
             induct_renderer_push_target(renderer, texture);
 
-            induct_renderer_render(renderer, root, now);
+            induct_renderer_draw_widget(renderer, root, now);
 
             induct_renderer_pop_target(renderer);
 
@@ -103,6 +116,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
     }
 
     induct_widget_free(root);
+    induct_text_free(text);
     if (renderer != NULL)
     {
         induct_renderer_destroy_texture(renderer, texture);
@@ -127,6 +141,7 @@ reduct_handle_t reduct_module_init(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("surface", induct_config_t, surface, STRING),
         REDUCT_SCHEMA_FIELD("renderer", induct_config_t, renderer, STRING),
         REDUCT_SCHEMA_FIELD("title", induct_config_t, title, STRING),
+        REDUCT_SCHEMA_FIELD("font", induct_config_t, font, STRING),
         REDUCT_SCHEMA_FIELD("width", induct_config_t, width, INT),
         REDUCT_SCHEMA_FIELD("height", induct_config_t, height, INT),
     };

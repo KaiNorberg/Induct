@@ -6,6 +6,7 @@
 typedef struct induct_widget_raw
 {
     reduct_atom_t* id;
+    reduct_atom_t* content;
     reduct_atom_t* display;
     reduct_atom_t* alignContent;
     reduct_atom_t* alignItems;
@@ -21,6 +22,7 @@ typedef struct induct_widget_raw
 static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
 {
     static reduct_schema_t schema[] = {REDUCT_SCHEMA_FIELD("id", induct_widget_raw_t, id, ATOM),
+        REDUCT_SCHEMA_FIELD("content", induct_widget_raw_t, content, ATOM),
         REDUCT_SCHEMA_FIELD("min-width", induct_widget_raw_t, props.minWidth, FLOAT),
         REDUCT_SCHEMA_FIELD("max-width", induct_widget_raw_t, props.maxWidth, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("width", induct_widget_raw_t, props.width, FLOAT),
@@ -67,6 +69,8 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("border-width-bottom", induct_widget_raw_t, props.borderWidthBottom, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("border-width", induct_widget_raw_t, props.borderWidth, FLOAT),
         REDUCT_SCHEMA_FIELD("background", induct_widget_raw_t, props.background.argb, UINT),
+        REDUCT_SCHEMA_FIELD("color", induct_widget_raw_t, props.color.argb, UINT),
+        REDUCT_SCHEMA_FIELD("font-size", induct_widget_raw_t, props.fontSize, FLOAT),
         REDUCT_SCHEMA_FIELD("transition", induct_widget_raw_t, props.transition, FLOAT),
         REDUCT_SCHEMA_FIELD("transition-easing", induct_widget_raw_t, transitionEasing, ATOM),
         REDUCT_SCHEMA_FIELD("focusable", induct_widget_raw_t, props.focusable, BOOL),
@@ -110,6 +114,11 @@ static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_
     if (raw->alignSelf != NULL)
     {
         raw->alignSelf = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignSelf);
+    }
+
+    if (raw->content != NULL)
+    {
+        raw->content = reduct_atom_ensure_interned(root->ctx->reduct, raw->content);
     }
 
     if (raw->display == ctx->none)
@@ -319,6 +328,8 @@ static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, re
 
     out->props.maxWidth = DBL_MAX;
     out->props.maxHeight = DBL_MAX;
+    out->props.color = INDUCT_PIXEL_WHITE;
+    out->props.fontSize = 16.0;
     out->props.alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
     out->props.alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
     out->props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
@@ -335,9 +346,11 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
     induct_widget_raw_t newProps;
     induct_view_parse(reduct, widget, handle, &newProps);
 
-    if (widget->id != newProps.id || memcmp(&widget->animTarget, &newProps.props, sizeof(induct_widget_props_t)) != 0)
+    if (widget->id != newProps.id || widget->content != newProps.content
+        || memcmp(&widget->animTarget, &newProps.props, sizeof(induct_widget_props_t)) != 0)
     {
         induct_widget_set_id(reduct, widget, newProps.id);
+        induct_widget_set_content(reduct, widget, newProps.content);
         induct_widget_set_props(reduct, widget, &newProps.props, now);
         induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
     }

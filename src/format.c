@@ -168,8 +168,15 @@ static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizon
     }
     if (count == 0)
     {
-        /// @todo Text measurement, images, etc.
-        return induct_format_measure_cache(widget, horizontal, 0.0);
+        double size = 0.0;
+        if (widget->content != NULL && widget->ctx->font != NULL)
+        {
+            induct_rect_t box;
+            induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, &box);
+            size = horizontal ? INDUCT_RECT_WIDTH(box) : INDUCT_RECT_HEIGHT(box);
+        }
+
+        return induct_format_measure_cache(widget, horizontal, size);
     }
 
     induct_flex_axis_t axis = induct_format_axis(props.flexDirection);

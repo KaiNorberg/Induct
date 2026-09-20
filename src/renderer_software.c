@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
 {
@@ -125,6 +126,8 @@ typedef struct induct_software
     uint32_t clipCount;
     induct_blend_mode_t blendModes[INDUCT_SOFTWARE_MAX_STACK];
     uint32_t blendModeCount;
+    induct_filter_t filters[INDUCT_SOFTWARE_MAX_STACK];
+    uint32_t filterCount;
     induct_software_texture_t textures[INDUCT_SOFTWARE_MAX_TEXTURES];
 } induct_software_t;
 
@@ -288,6 +291,26 @@ static void induct_software_pop_blend_mode(induct_renderer_t* renderer)
     }
 }
 
+static void induct_software_push_filter(induct_renderer_t* renderer, induct_filter_t filter)
+{
+    induct_software_t* software = (induct_software_t*)renderer;
+    if (software->filterCount >= INDUCT_SOFTWARE_MAX_STACK)
+    {
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "maximum filter stack reached");
+    }
+
+    software->filters[software->filterCount++] = filter;
+}
+
+static void induct_software_pop_filter(induct_renderer_t* renderer)
+{
+    induct_software_t* software = (induct_software_t*)renderer;
+    if (software->filterCount > 0)
+    {
+        software->filterCount--;
+    }
+}
+
 static void induct_software_begin_frame(induct_renderer_t* renderer)
 {
     REDUCT_UNUSED(renderer);
@@ -312,6 +335,11 @@ static void induct_software_end_frame(induct_renderer_t* renderer)
     induct_software_t* software = (induct_software_t*)renderer;
 
     software->targetCount = 0;
+}
+
+static inline induct_filter_t induct_software_get_filter(const induct_software_t* software)
+{
+    return software->filterCount > 0 ? software->filters[software->filterCount - 1] : INDUCT_FILTER_LINEAR;
 }
 
 static inline void induct_software_get_target(induct_software_t* software, induct_rect_t rect,
@@ -419,7 +447,7 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
     const double h = bottom - top;
     const double cx = left + w * 0.5;
     const double cy = top + h * 0.5;
-    
+
     const double invHw = (w > 0.0) ? (2.0 / w) : 0.0;
     const double invHh = (h > 0.0) ? (2.0 / h) : 0.0;
 
@@ -527,7 +555,8 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
                     const double px = (double)x + 0.5;
                     const double py = (double)y + 0.5;
 
-                    const double dOuter = induct_software_rrect_sdf(px, py, left, top, right, bottom, rTL, rTR, rBR, rBL);
+                    const double dOuter =
+                        induct_software_rrect_sdf(px, py, left, top, right, bottom, rTL, rTR, rBR, rBL);
                     const double alphaOuter = INDUCT_SOFTWARE_COVERAGE(dOuter);
 
                     if (alphaOuter > 0.0)
@@ -553,7 +582,8 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
                     const double px = (double)x + 0.5;
                     const double py = (double)y + 0.5;
 
-                    const double dOuter = induct_software_rrect_sdf(px, py, left, top, right, bottom, rTL, rTR, rBR, rBL);
+                    const double dOuter =
+                        induct_software_rrect_sdf(px, py, left, top, right, bottom, rTL, rTR, rBR, rBL);
                     const double alphaOuter = INDUCT_SOFTWARE_COVERAGE(dOuter);
 
                     if (alphaOuter > 0.0)
@@ -579,12 +609,14 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
                     const double px = (double)x + 0.5;
                     const double py = (double)y + 0.5;
 
-                    const double dOuter = induct_software_rrect_sdf(px, py, left, top, right, bottom, rTL, rTR, rBR, rBL);
+                    const double dOuter =
+                        induct_software_rrect_sdf(px, py, left, top, right, bottom, rTL, rTR, rBR, rBL);
                     const double alphaOuter = INDUCT_SOFTWARE_COVERAGE(dOuter);
 
                     if (alphaOuter > 0.0)
                     {
-                        const double dInner = induct_software_rrect_sdf(px, py, iLeft, iTop, iRight, iBottom, irTL, irTR, irBR, irBL);
+                        const double dInner =
+                            induct_software_rrect_sdf(px, py, iLeft, iTop, iRight, iBottom, irTL, irTR, irBR, irBL);
                         const double alphaInner = INDUCT_SOFTWARE_COVERAGE(dInner);
 
                         induct_pixel_t bc = induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
@@ -599,24 +631,197 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
     }
 }
 
+static void induct_software_update_texture(induct_renderer_t* renderer, induct_texture_t textureId, induct_rect_t rect,
+    const induct_pixel_t* pixels)
+{
+    induct_software_t* software = (induct_software_t*)renderer;
+    if (textureId >= INDUCT_SOFTWARE_MAX_TEXTURES || software->textures[textureId].pixels == NULL)
+    {
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "invalid texture handle");
+    }
+
+    if (pixels == NULL)
+    {
+        return;
+    }
+
+    induct_software_texture_t* texture = &software->textures[textureId];
+    rect = induct_software_snap_rect(rect);
+
+    const induct_rect_t bounds = INDUCT_RECT(0, 0, (double)texture->width, (double)texture->height);
+    if (!INDUCT_RECT_VALID(rect) || rect.left < bounds.left || rect.top < bounds.top || rect.right > bounds.right ||
+        rect.bottom > bounds.bottom)
+    {
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "update rectangle out of bounds");
+    }
+
+    const int32_t left = (int32_t)rect.left;
+    const int32_t top = (int32_t)rect.top;
+    const int32_t width = (int32_t)INDUCT_RECT_WIDTH(rect);
+    const int32_t height = (int32_t)INDUCT_RECT_HEIGHT(rect);
+
+    for (int32_t y = 0; y < height; y++)
+    {
+        memcpy(texture->pixels + (size_t)((top + y) * (int32_t)texture->width + left), pixels + (size_t)(y * width),
+            (size_t)width * sizeof(induct_pixel_t));
+    }
+}
+
+static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rect_t dest, induct_rect_t src,
+    induct_texture_t textureId, induct_pixel_t tint)
+{
+    induct_software_t* software = (induct_software_t*)renderer;
+    if (textureId >= INDUCT_SOFTWARE_MAX_TEXTURES || software->textures[textureId].pixels == NULL)
+    {
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "invalid texture handle");
+    }
+
+    induct_software_texture_t* texture = &software->textures[textureId];
+
+    dest = induct_software_snap_rect(dest);
+
+    induct_software_texture_t* target;
+    induct_rect_t clipped;
+    induct_blend_mode_t blendMode;
+    induct_software_get_target(software, dest, &target, &clipped, &blendMode);
+
+    if (!INDUCT_RECT_VALID(clipped) || !INDUCT_RECT_VALID(src))
+    {
+        return;
+    }
+
+    const double scaleX = INDUCT_RECT_WIDTH(src) / INDUCT_RECT_WIDTH(dest);
+    const double scaleY = INDUCT_RECT_HEIGHT(src) / INDUCT_RECT_HEIGHT(dest);
+
+    const induct_rect_t visible = {
+        .left = src.left + (clipped.left - dest.left) * scaleX,
+        .top = src.top + (clipped.top - dest.top) * scaleY,
+        .right = src.right - (dest.right - clipped.right) * scaleX,
+        .bottom = src.bottom - (dest.bottom - clipped.bottom) * scaleY,
+    };
+
+    const bool untinted = (tint.argb == INDUCT_PIXEL_WHITE.argb);
+    const bool blendNone = (blendMode == INDUCT_BLEND_NONE);
+
+    if (blendNone && untinted && scaleX == 1.0 && scaleY == 1.0 && visible.left == floor(visible.left) &&
+        visible.top == floor(visible.top) && visible.left >= 0.0 && visible.top >= 0.0 &&
+        visible.right <= (double)texture->width && visible.bottom <= (double)texture->height)
+    {
+        const int32_t sourceX = (int32_t)visible.left;
+        const int32_t sourceY = (int32_t)visible.top;
+        const size_t rowWidth = (size_t)((int32_t)clipped.right - (int32_t)clipped.left) * sizeof(induct_pixel_t);
+
+        for (int32_t y = (int32_t)clipped.top; y < (int32_t)clipped.bottom; y++)
+        {
+            const int32_t sy = sourceY + (y - (int32_t)clipped.top);
+            memcpy(target->pixels + y * target->width + (int32_t)clipped.left,
+                texture->pixels + sy * texture->width + sourceX, rowWidth);
+        }
+
+        return;
+    }
+
+    const induct_filter_t filter = induct_software_get_filter(software);
+    const int32_t textureWidth = (int32_t)texture->width;
+    const int32_t textureHeight = (int32_t)texture->height;
+
+    for (int32_t y = (int32_t)clipped.top; y < (int32_t)clipped.bottom; y++)
+    {
+        induct_pixel_t* row = target->pixels + y * target->width;
+        const double v = visible.top + ((double)y + 0.5 - clipped.top) * scaleY;
+
+        for (int32_t x = (int32_t)clipped.left; x < (int32_t)clipped.right; x++)
+        {
+            const double u = visible.left + ((double)x + 0.5 - clipped.left) * scaleX;
+
+            induct_pixel_t sample;
+            if (filter == INDUCT_FILTER_NEAREST)
+            {
+                int32_t sx = (int32_t)floor(u);
+                int32_t sy = (int32_t)floor(v);
+                if (sx < 0)
+                {
+                    sx = 0;
+                }
+                if (sx >= textureWidth)
+                {
+                    sx = textureWidth - 1;
+                }
+                if (sy < 0)
+                {
+                    sy = 0;
+                }
+                if (sy >= textureHeight)
+                {
+                    sy = textureHeight - 1;
+                }
+                sample = texture->pixels[sy * textureWidth + sx];
+            }
+            else
+            {
+                const double fu = u - 0.5;
+                const double fv = v - 0.5;
+                const int32_t x0 = (int32_t)floor(fu);
+                const int32_t y0 = (int32_t)floor(fv);
+                const double tx = fu - (double)x0;
+                const double ty = fv - (double)y0;
+                const int32_t x1 = x0 + 1;
+                const int32_t y1 = y0 + 1;
+
+                const int32_t cx0 = x0 < 0 ? 0 : (x0 >= textureWidth ? textureWidth - 1 : x0);
+                const int32_t cx1 = x1 < 0 ? 0 : (x1 >= textureWidth ? textureWidth - 1 : x1);
+                const int32_t cy0 = y0 < 0 ? 0 : (y0 >= textureHeight ? textureHeight - 1 : y0);
+                const int32_t cy1 = y1 < 0 ? 0 : (y1 >= textureHeight ? textureHeight - 1 : y1);
+
+                sample = INDUCT_PIXEL_LERP(INDUCT_PIXEL_LERP(texture->pixels[cy0 * textureWidth + cx0],
+                                               texture->pixels[cy0 * textureWidth + cx1], tx),
+                    INDUCT_PIXEL_LERP(texture->pixels[cy1 * textureWidth + cx0],
+                        texture->pixels[cy1 * textureWidth + cx1], tx),
+                    ty);
+            }
+
+            if (!untinted)
+            {
+                sample.r = (uint8_t)(((uint16_t)sample.r * tint.r + 127) / 255);
+                sample.g = (uint8_t)(((uint16_t)sample.g * tint.g + 127) / 255);
+                sample.b = (uint8_t)(((uint16_t)sample.b * tint.b + 127) / 255);
+                sample.a = (uint8_t)(((uint16_t)sample.a * tint.a + 127) / 255);
+            }
+
+            if (blendNone)
+            {
+                row[x] = sample;
+            }
+            else
+            {
+                row[x] = INDUCT_PIXEL_BLEND(row[x], sample);
+            }
+        }
+    }
+}
+
 static induct_renderer_backend_t softwareBackend = {
     .name = "software",
     .create_instance = induct_software_create_instance,
     .destroy_instance = induct_software_destroy_instance,
     .create_texture = induct_software_create_texture,
     .destroy_texture = induct_software_destroy_texture,
+    .update_texture = induct_software_update_texture,
     .push_target = induct_software_push_target,
     .pop_target = induct_software_pop_target,
     .push_clip = induct_software_push_clip,
     .pop_clip = induct_software_pop_clip,
     .push_blend_mode = induct_software_push_blend_mode,
     .pop_blend_mode = induct_software_pop_blend_mode,
+    .push_filter = induct_software_push_filter,
+    .pop_filter = induct_software_pop_filter,
     .begin_frame = induct_software_begin_frame,
     .blit_to_window = induct_software_blit_to_window,
     .end_frame = induct_software_end_frame,
     .draw_rect = induct_software_draw_rect,
     .draw_rect_border = induct_software_draw_rect_border,
     .draw_box = induct_software_draw_box,
+    .draw_texture = induct_software_draw_texture,
 };
 
 __attribute__((constructor)) static void induct_software_init()
