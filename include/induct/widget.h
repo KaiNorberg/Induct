@@ -213,6 +213,25 @@ typedef struct
 } induct_widget_props_t;
 
 /**
+ * @brief Widget event handlers.
+ * @struct induct_widget_handlers_t
+ *
+ */
+typedef struct induct_widget_handlers
+{
+    reduct_handle_t onClick;
+    reduct_handle_t onPress;
+    reduct_handle_t onRelease;
+    reduct_handle_t onDrag;
+    reduct_handle_t onEnter;
+    reduct_handle_t onLeave;
+    reduct_handle_t onFocus;
+    reduct_handle_t onBlur;
+    reduct_handle_t onKeyDown;
+    reduct_handle_t onKeyUp;
+} induct_widget_handlers_t;
+
+/**
  * @brief Widget tree context structure.
  * @struct induct_widget_ctx_t
  */
@@ -250,11 +269,18 @@ typedef struct induct_widget_ctx
     bool mousePressed;
     bool mouseInside;
     struct induct_widget* hovered;
+    struct induct_widget* prevHovered;
     struct induct_widget* active;
+    uint32_t activeButton;
     struct induct_widget* focused;
+    uint32_t clickCount;
+    uint64_t lastClickTime;
+    double lastClickX;
+    double lastClickY;
+    struct induct_widget* lastClickTarget;
     induct_text_t* text;
     induct_font_t* font;
-    bool prevPressed;
+    reduct_handle_t lastModel; ///< The result of the last view call, keeps the entire tree alive.
 } induct_widget_ctx_t;
 
 /**
@@ -286,6 +312,7 @@ typedef struct induct_widget
 {
     reduct_atom_t* id;
     reduct_atom_t* content;
+    induct_widget_handlers_t handlers;
     induct_rect_t layout; ///< The box of the widget computed by `induct_format_layout()`.
     induct_dirty_t dirty;
     double intrinsicWidth;  ///< Cached intrinsic width, valid while `INDUCT_DIRTY_MEASURE_WIDTH` is clear.
@@ -343,29 +370,48 @@ void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags);
 /**
  * @brief Set the ID of a widget.
  *
- * @param reduct Pointer to the Reduct structure.
  * @param widget Pointer to the `induct_widget_t`.
  * @param id The new ID atom.
  */
-void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* id);
+void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id);
 
 /**
  * @brief Set the text content of a widget.
  *
- * @param reduct Pointer to the Reduct structure.
  * @param widget Pointer to the widget to set the content of.
  * @param content Pointer to the interned atom holding the content, can be `NULL`.
  */
-void induct_widget_set_content(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* content);
+void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content);
 
 /**
- * @brief Attach a text context and font to the widget tree.
+ * @brief Set the event handlers of a widget.
+ *
+ * @param widget Pointer to the widget to set the handlers of.
+ * @param handlers Pointer to the handlers to apply.
+ */
+void induct_widget_set_handlers(induct_widget_t* widget, const induct_widget_handlers_t* handlers);
+
+/**
+ * @brief Set the text context and font to use for the widget tree.
  *
  * @param root Pointer to the root widget of the tree.
  * @param text Pointer to the global text management context, can be `NULL`.
  * @param font Pointer to the font content is drawn with, can be `NULL`.
  */
-void induct_widget_attach_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font);
+void induct_widget_set_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font);
+
+/**
+ * @brief Set the properties of a widget.
+ *
+ * If the widget already has properties and `transition` is positive, all changed fields transition from their current
+ * effective values to the new properties over the given duration. Fields that are already in transition are restarted
+ * from their current interpolated values. Otherwise the properties are applied immediately.
+ *
+ * @param widget Pointer to the `induct_widget_t`.
+ * @param props The new properties.
+ * @param now The current monotonic time in nanoseconds.
+ */
+void induct_widget_set_props(induct_widget_t* widget, induct_widget_props_t* props, uint64_t now);
 
 /**
  * @brief Get the current effective properties of a widget.
@@ -419,21 +465,6 @@ uint64_t induct_widget_deadline(induct_widget_t* widget);
  * @return The deepest widget under the point, or `NULL` if the point misses the tree.
  */
 induct_widget_t* induct_widget_hit_test(induct_widget_t* widget, double x, double y);
-
-/**
- * @brief Set the properties of a widget.
- *
- * If the widget already has properties and the destination `transition` duration is positive, all
- * changed fields transition from their current effective values to the new properties over the given
- * duration. Fields that are already in transition are restarted from their current interpolated
- * values. Otherwise the properties are applied immediately.
- *
- * @param reduct Pointer to the Reduct structure.
- * @param widget Pointer to the `induct_widget_t`.
- * @param props The new properties.
- * @param now The current monotonic time in nanoseconds.
- */
-void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props, uint64_t now);
 
 /** @} */
 

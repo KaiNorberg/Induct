@@ -12,7 +12,7 @@
  * @defgroup font Font
  *
  * The font system provides a backend agnostic system for font management. Primarily using FreeType.
- * 
+ *
  * @{
  */
 
@@ -46,10 +46,11 @@ typedef struct induct_font induct_font_t; ///< Opaque font structure.
 /**
  * @brief Decode a utf8 string to a unicode codepoint.
  *
- * A single codepoint may span a variable number of bytes, hence it is important to advance by the number of bytes actually consumed while parsing a utf8 string.
+ * A single codepoint may span a variable number of bytes, hence it is important to advance by the number of bytes
+ * actually consumed while parsing a utf8 string.
  *
  * @see [https://man7.org/linux/man-pages/man7/utf-8.7.html](utf-8(7)) for more information.
- * 
+ *
  * @param string The current location in the utf8 string.
  * @param outLength Output pointer for the amount of bytes consumed.
  * @return The codepoint.
@@ -126,9 +127,10 @@ void induct_font_get_metrics(induct_font_t* font, double size, induct_font_metri
  * @param font The font.
  * @param size The size of the text in pixels.
  * @param string The string to measure.
+ * @param length The length of the string.
  * @param out Output pointer for the measured layout box.
  */
-void induct_font_measure(induct_font_t* font, double size, const char* string, induct_rect_t* out);
+void induct_font_measure(induct_font_t* font, double size, const char* string, size_t length, induct_rect_t* out);
 
 /** @} */
 

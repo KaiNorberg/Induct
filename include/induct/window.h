@@ -7,6 +7,7 @@
 #include <induct/rect.h>
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef _WIN32
@@ -46,6 +47,78 @@ typedef struct induct_window_input
     bool mousePressed;
     bool mouseInside;
 } induct_window_input_t;
+
+/**
+ * @brief Keyboard modifier flags.
+ * @enum induct_window_modifiers_t
+ *
+ * Bitmask of the modifiers held during a key event.
+ */
+typedef enum induct_window_modifiers
+{
+    INDUCT_WINDOW_MODIFIER_NONE = 0,
+    INDUCT_WINDOW_MODIFIER_SHIFT = 1 << 0,
+    INDUCT_WINDOW_MODIFIER_CTRL = 1 << 1,
+    INDUCT_WINDOW_MODIFIER_ALT = 1 << 2,
+    INDUCT_WINDOW_MODIFIER_SUPER = 1 << 3,
+} induct_window_modifiers_t;
+
+/**
+ * @brief Maximum number of events buffered by a single call to `induct_window_poll_events()`.
+ *
+ * Events will be dropped when the queue is full.
+ */
+#define INDUCT_WINDOW_MAX_EVENTS 64
+
+/**
+ * @brief Window event types.
+ * @enum induct_window_event_type_t
+ */
+typedef enum induct_window_event_type
+{
+    INDUCT_WINDOW_EVENT_NONE = 0,
+    INDUCT_WINDOW_EVENT_MOTION, ///< The pointer moved.
+    INDUCT_WINDOW_EVENT_BUTTON, ///< A button was pressed or released.
+    INDUCT_WINDOW_EVENT_KEY,    ///< A key was pressed or released.
+    INDUCT_WINDOW_EVENT_WHEEL,  ///< The wheel was scrolled.
+    INDUCT_WINDOW_EVENT_ENTER,  ///< The pointer entered the window.
+    INDUCT_WINDOW_EVENT_LEAVE,  ///< The pointer left the window.
+} induct_window_event_type_t;
+
+/**
+ * @brief Discrete input event produced by the platform.
+ * @struct induct_window_event_t
+ */
+typedef struct induct_window_event
+{
+    induct_window_event_type_t type;
+    union {
+        struct
+        {
+            double x;
+            double y;
+        } motion;
+        struct
+        {
+            double x;
+            double y;
+            bool pressed;
+            uint32_t button;
+        } button;
+        struct
+        {
+            bool pressed;
+            uint32_t keysym;
+            induct_window_modifiers_t modifiers;
+        } key;
+        struct
+        {
+            double x;
+            double y;
+            double z;
+        } wheel;
+    };
+} induct_window_event_t;
 
 /**
  * @brief Allocate and initialize a new window.
@@ -124,6 +197,17 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout);
  * @param input Pointer to an `induct_window_input_t` structure to fill.
  */
 void induct_window_get_input(induct_window_t* window, induct_window_input_t* input);
+
+/**
+ * @brief Get the events collected by the last call to `induct_window_poll_events()`.
+ *
+ * The returned array is only valid until the next call to `induct_window_poll_events()`.
+ *
+ * @param window The window instance.
+ * @param count Output pointer to store the number of events at, can be `NULL`.
+ * @return Array of events collected by the last poll, or `NULL` if no events were collected.
+ */
+const induct_window_event_t* induct_window_get_events(induct_window_t* window, size_t* count);
 
 #define INDUCT_NSEC_PER_SEC 1000000000ULL ///< Number of nanoseconds per second.
 

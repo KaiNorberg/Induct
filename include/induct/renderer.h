@@ -192,10 +192,11 @@ bool induct_renderer_draw_widget(induct_renderer_t* renderer, struct induct_widg
  * @param x Horizontal coordinate of the pen start, on the baseline.
  * @param y Vertical coordinate of the pen start, on the baseline.
  * @param string The string to draw.
+ * @param length The length of the string.
  * @param color The color to draw the text with.
  */
 void induct_renderer_draw_text(induct_renderer_t* renderer, struct induct_font* font, double size, double x, double y,
-    const char* string, induct_pixel_t color);
+    const char* string, size_t length, induct_pixel_t color);
 
 /**
  * @brief Create a texture from raw pixel data.

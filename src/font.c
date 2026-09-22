@@ -7,53 +7,53 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define INDUCT_FONT_INITIAL_ATLAS 512 
-#define INDUCT_FONT_MAX_ATLAS 2048    
-#define INDUCT_FONT_PADDING 1       
-#define INDUCT_FONT_INITIAL_TABLE 64 
+#define INDUCT_FONT_INITIAL_ATLAS 512
+#define INDUCT_FONT_MAX_ATLAS 2048
+#define INDUCT_FONT_PADDING 1
+#define INDUCT_FONT_INITIAL_TABLE 64
 
 typedef struct
 {
-    uint32_t codepoint; 
-    induct_glyph_t glyph; 
-    bool baked;      
+    uint32_t codepoint;
+    induct_glyph_t glyph;
+    bool baked;
 } induct_glyph_entry_t;
 
 typedef struct
 {
-    uint32_t size;     
-    double ascent;      
-    double descent;     
-    induct_texture_t atlas;    
-    uint32_t atlasWidth;       
-    uint32_t atlasHeight;    
-    uint32_t shelfX;           
-    uint32_t shelfY;         
-    uint32_t shelfHeight;     
+    uint32_t size;
+    double ascent;
+    double descent;
+    induct_texture_t atlas;
+    uint32_t atlasWidth;
+    uint32_t atlasHeight;
+    uint32_t shelfX;
+    uint32_t shelfY;
+    uint32_t shelfHeight;
     induct_glyph_entry_t* glyphs;
-    uint32_t glyphCount;        
-    uint32_t glyphCapacity; 
+    uint32_t glyphCount;
+    uint32_t glyphCapacity;
 } induct_font_size_t;
 
 struct induct_font
 {
-    FT_Face face;   
-    induct_text_t* text;    
-    bool hasCurrentSize; 
-    uint32_t currentSize;  
-    induct_font_size_t* sizes; 
-    uint32_t sizeCount;      
-    uint32_t sizeCapacity;   
+    FT_Face face;
+    induct_text_t* text;
+    bool hasCurrentSize;
+    uint32_t currentSize;
+    induct_font_size_t* sizes;
+    uint32_t sizeCount;
+    uint32_t sizeCapacity;
 };
 
 struct induct_text
 {
-    reduct_t* reduct;      
-    induct_renderer_t* renderer; 
-    FT_Library library;        
-    induct_font_t** fonts;       
-    uint32_t fontCount;         
-    uint32_t fontCapacity;   
+    reduct_t* reduct;
+    induct_renderer_t* renderer;
+    FT_Library library;
+    induct_font_t** fonts;
+    uint32_t fontCount;
+    uint32_t fontCapacity;
 };
 
 static uint32_t induct_font_quantize(double size)
@@ -106,8 +106,8 @@ static induct_glyph_entry_t* induct_font_find_glyph(induct_font_size_t* fontSize
     return NULL;
 }
 
-static void induct_font_insert_glyph(
-    induct_font_t* font, induct_font_size_t* fontSize, uint32_t codepoint, const induct_glyph_t* glyph)
+static void induct_font_insert_glyph(induct_font_t* font, induct_font_size_t* fontSize, uint32_t codepoint,
+    const induct_glyph_t* glyph)
 {
     if (fontSize->glyphCapacity == 0 || (fontSize->glyphCount + 1) * 4 > fontSize->glyphCapacity * 3)
     {
@@ -123,8 +123,7 @@ static void induct_font_insert_glyph(
         {
             if (fontSize->glyphs[i].codepoint != 0)
             {
-                const uint32_t index =
-                    induct_font_probe_slot(newGlyphs, newCapacity, fontSize->glyphs[i].codepoint);
+                const uint32_t index = induct_font_probe_slot(newGlyphs, newCapacity, fontSize->glyphs[i].codepoint);
                 newGlyphs[index] = fontSize->glyphs[i];
             }
         }
@@ -339,8 +338,8 @@ static void induct_font_bake_glyph(induct_font_t* font, induct_font_size_t* font
             induct_renderer_create_texture(font->text->renderer, fontSize->atlasWidth, fontSize->atlasHeight, NULL);
     }
 
-    induct_renderer_update_texture(
-        font->text->renderer, fontSize->atlas, INDUCT_RECT(placeX, placeY, width, height), pixels);
+    induct_renderer_update_texture(font->text->renderer, fontSize->atlas, INDUCT_RECT(placeX, placeY, width, height),
+        pixels);
     free(pixels);
 
     entry->glyph.atlas = fontSize->atlas;
@@ -348,8 +347,8 @@ static void induct_font_bake_glyph(induct_font_t* font, induct_font_size_t* font
     entry->baked = true;
 }
 
-static induct_glyph_entry_t* induct_font_intern_glyph(
-    induct_font_t* font, induct_font_size_t* fontSize, uint32_t codepoint)
+static induct_glyph_entry_t* induct_font_intern_glyph(induct_font_t* font, induct_font_size_t* fontSize,
+    uint32_t codepoint)
 {
     induct_glyph_entry_t* entry = induct_font_find_glyph(fontSize, codepoint);
     if (entry != NULL)
@@ -441,6 +440,11 @@ induct_text_t* induct_text_new(reduct_t* reduct, induct_renderer_t* renderer)
 
 void induct_text_free(induct_text_t* text)
 {
+    if (text == NULL)
+    {
+        return;
+    }
+
     while (text->fontCount > 0)
     {
         induct_font_free(text, text->fonts[text->fontCount - 1]);
@@ -531,17 +535,17 @@ void induct_font_get_glyph(induct_font_t* font, double size, uint32_t codepoint,
     *out = entry->glyph;
 }
 
-void induct_font_measure(induct_font_t* font, double size, const char* string, induct_rect_t* out)
+void induct_font_measure(induct_font_t* font, double size, const char* string, size_t length, induct_rect_t* out)
 {
     induct_font_size_t* fontSize = induct_font_ensure_size(font, induct_font_quantize(size));
 
     double width = 0;
     const char* c = string;
-    while (*c != '\0')
+    while ((size_t)c - (size_t)string < length)
     {
-        uint32_t length = 0;
-        const uint32_t codepoint = induct_font_decode_utf8(c, &length);
-        c += length;
+        uint32_t codepointLength = 0;
+        const uint32_t codepoint = induct_font_decode_utf8(c, &codepointLength);
+        c += codepointLength;
 
         const induct_glyph_entry_t* entry = induct_font_intern_glyph(font, fontSize, codepoint);
         width += entry->glyph.advance;
@@ -549,4 +553,3 @@ void induct_font_measure(induct_font_t* font, double size, const char* string, i
 
     *out = INDUCT_RECT(0, 0, width, fontSize->ascent + fontSize->descent);
 }
-

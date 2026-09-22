@@ -16,6 +16,7 @@ typedef struct induct_widget_raw
     reduct_atom_t* justifyContent;
     reduct_atom_t* transitionEasing;
     reduct_list_t* children;
+    induct_widget_handlers_t handlers;
     induct_widget_props_t props;
 } induct_widget_raw_t;
 
@@ -74,9 +75,43 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("transition", induct_widget_raw_t, props.transition, FLOAT),
         REDUCT_SCHEMA_FIELD("transition-easing", induct_widget_raw_t, transitionEasing, ATOM),
         REDUCT_SCHEMA_FIELD("focusable", induct_widget_raw_t, props.focusable, BOOL),
+        REDUCT_SCHEMA_FIELD("on-click", induct_widget_raw_t, handlers.onClick, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-press", induct_widget_raw_t, handlers.onPress, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-release", induct_widget_raw_t, handlers.onRelease, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-drag", induct_widget_raw_t, handlers.onDrag, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-enter", induct_widget_raw_t, handlers.onEnter, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-leave", induct_widget_raw_t, handlers.onLeave, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-focus", induct_widget_raw_t, handlers.onFocus, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-blur", induct_widget_raw_t, handlers.onBlur, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-key-down", induct_widget_raw_t, handlers.onKeyDown, HANDLE),
+        REDUCT_SCHEMA_FIELD("on-key-up", induct_widget_raw_t, handlers.onKeyUp, HANDLE),
         REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, LIST)};
 
     return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
+}
+
+static inline void induct_view_validate_handlers(reduct_t* reduct, induct_widget_raw_t* raw)
+{
+#define INDUCT_VIEW_VALIDATE_HANDLER(_field, _name) \
+    do \
+    { \
+        REDUCT_ERROR_ASSERT(reduct, \
+            REDUCT_HANDLE_IS_NIL(raw->_field) || REDUCT_HANDLE_IS_CALLABLE(reduct, raw->_field), \
+            "induct: view: '" _name "' must be callable"); \
+    } while (0)
+
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onClick, "on-click");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onPress, "on-press");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onRelease, "on-release");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onDrag, "on-drag");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onEnter, "on-enter");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onLeave, "on-leave");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onFocus, "on-focus");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onBlur, "on-blur");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onKeyDown, "on-key-down");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onKeyUp, "on-key-up");
+
+#undef INDUCT_VIEW_VALIDATE_HANDLER
 }
 
 static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_raw_t* raw)
@@ -334,28 +369,40 @@ static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, re
     out->props.alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
     out->props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
     out->props.flexShrink = INDUCT_FLEX_SHRINK_INITIAL;
+    out->handlers.onClick = REDUCT_HANDLE_NIL(reduct);
+    out->handlers.onPress = out->handlers.onClick;
+    out->handlers.onRelease = out->handlers.onClick;
+    out->handlers.onDrag = out->handlers.onClick;
+    out->handlers.onEnter = out->handlers.onClick;
+    out->handlers.onLeave = out->handlers.onClick;
+    out->handlers.onFocus = out->handlers.onClick;
+    out->handlers.onBlur = out->handlers.onClick;
+    out->handlers.onKeyDown = out->handlers.onClick;
+    out->handlers.onKeyUp = out->handlers.onClick;
 
     reduct_schema_apply(reduct, root->ctx->schemaId, handle, out);
 
+    induct_view_validate_handlers(reduct, out);
     induct_view_parse_enums(root, out);
 }
 
 static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, induct_widget_t* widget, uint64_t now)
 {
+    induct_widget_raw_t raw;
+    induct_view_parse(reduct, widget, handle, &raw);
 
-    induct_widget_raw_t newProps;
-    induct_view_parse(reduct, widget, handle, &newProps);
-
-    if (widget->id != newProps.id || widget->content != newProps.content
-        || memcmp(&widget->animTarget, &newProps.props, sizeof(induct_widget_props_t)) != 0)
+    if (widget->id != raw.id || widget->content != raw.content ||
+        memcmp(&widget->animTarget, &raw.props, sizeof(induct_widget_props_t)) != 0)
     {
-        induct_widget_set_id(reduct, widget, newProps.id);
-        induct_widget_set_content(reduct, widget, newProps.content);
-        induct_widget_set_props(reduct, widget, &newProps.props, now);
+        induct_widget_set_id(widget, raw.id);
+        induct_widget_set_content(widget, raw.content);
+        induct_widget_set_props(widget, &raw.props, now);
         induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
     }
 
-    size_t childCount = newProps.children != NULL ? newProps.children->length : 0;
+    induct_widget_set_handlers(widget, &raw.handlers);
+
+    size_t childCount = raw.children != NULL ? raw.children->length : 0;
 
     induct_widget_t* currentChild = widget->children;
     induct_widget_t* nextChild;
@@ -366,7 +413,7 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
             currentChild = induct_widget_new_child(reduct, widget);
         }
         nextChild = currentChild->sibling;
-        induct_view_update(reduct, newProps.children->handles[i], currentChild, now);
+        induct_view_update(reduct, raw.children->handles[i], currentChild, now);
         currentChild = nextChild;
     }
 
@@ -420,6 +467,30 @@ static void induct_view_conditions_clear(induct_widget_t* widget)
     }
 }
 
+void induct_view_conditions_update(induct_widget_t* root)
+{
+    if (root == NULL)
+    {
+        return;
+    }
+
+    induct_widget_ctx_t* ctx = root->ctx;
+
+    induct_view_conditions_clear(root);
+    if (ctx->hovered != NULL)
+    {
+        induct_view_condition_chain(ctx->hovered, INDUCT_WIDGET_CONDITION_HOVERED);
+    }
+    if (ctx->active != NULL)
+    {
+        induct_view_condition_chain(ctx->active, INDUCT_WIDGET_CONDITION_ACTIVE);
+    }
+    if (ctx->focused != NULL)
+    {
+        induct_view_condition_chain(ctx->focused, INDUCT_WIDGET_CONDITION_FOCUSED);
+    }
+}
+
 void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_window_input_t* input)
 {
     REDUCT_UNUSED(reduct);
@@ -440,43 +511,10 @@ void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_win
 
     ctx->hovered = input->mouseInside ? induct_widget_hit_test(root, input->mouseX, input->mouseY) : NULL;
 
-    if (input->mousePressed && !ctx->prevPressed)
-    {
-        ctx->active = ctx->hovered;
-
-        ctx->focused = NULL;
-        for (induct_widget_t* current = ctx->hovered; current != NULL; current = current->parent)
-        {
-            if (current->animTarget.focusable)
-            {
-                ctx->focused = current;
-                break;
-            }
-        }
-    }
-    else if (!input->mousePressed && ctx->prevPressed)
-    {
-        ctx->active = NULL;
-    }
-
-    ctx->prevPressed = input->mousePressed;
-
-    induct_view_conditions_clear(root);
-    if (ctx->hovered != NULL)
-    {
-        induct_view_condition_chain(ctx->hovered, INDUCT_WIDGET_CONDITION_HOVERED);
-    }
-    if (ctx->active != NULL)
-    {
-        induct_view_condition_chain(ctx->active, INDUCT_WIDGET_CONDITION_ACTIVE);
-    }
-    if (ctx->focused != NULL)
-    {
-        induct_view_condition_chain(ctx->focused, INDUCT_WIDGET_CONDITION_FOCUSED);
-    }
+    induct_view_conditions_update(root);
 }
 
-static reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_ctx_t* ctx)
+static reduct_handle_t induct_view_ui_state_ctx(reduct_t* reduct, induct_widget_ctx_t* ctx)
 {
     reduct_atom_t* hoverId = induct_view_nearest_id(ctx->hovered);
     reduct_atom_t* activeId = induct_view_nearest_id(ctx->active);
@@ -490,6 +528,16 @@ static reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_ctx_
         "ui-mouse-pressed", REDUCT_HANDLE_FROM_BOOL(reduct, ctx->mousePressed));
 }
 
+reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_t* root)
+{
+    if (root == NULL)
+    {
+        return REDUCT_HANDLE_NIL(reduct);
+    }
+
+    return induct_view_ui_state_ctx(reduct, root->ctx);
+}
+
 void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
     induct_widget_t** root)
 {
@@ -501,7 +549,7 @@ void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_
         *root = induct_widget_new(reduct, NULL);
     }
 
-    reduct_handle_t uiState = induct_view_ui_state(reduct, (*root)->ctx);
+    reduct_handle_t uiState = induct_view_ui_state_ctx(reduct, (*root)->ctx);
 
     reduct_handle_t input = uiState;
     if (REDUCT_HANDLE_IS_LIST(state))
@@ -511,5 +559,291 @@ void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_
     }
 
     reduct_handle_t result = reduct_eval_call(reduct, callable, 1, &input);
+
+    if (!REDUCT_HANDLE_IS_NIL((*root)->ctx->lastModel))
+    {
+        REDUCT_HANDLE_RELEASE(reduct, (*root)->ctx->lastModel);
+    }
+    (*root)->ctx->lastModel = result;
+    REDUCT_HANDLE_RETAIN(reduct, (*root)->ctx->lastModel);
+
     induct_view_update(reduct, result, *root, now);
+}
+
+#define INDUCT_VIEW_CLICK_TIME 400000000ULL
+
+#define INDUCT_VIEW_CLICK_SLOP 5.0
+
+static reduct_handle_t induct_view_find_handler(reduct_t* reduct, induct_widget_t* widget, size_t offset)
+{
+    for (induct_widget_t* current = widget; current != NULL; current = current->parent)
+    {
+        reduct_handle_t handler = *(const reduct_handle_t*)((const char*)&current->handlers + offset);
+        if (!REDUCT_HANDLE_IS_NIL(handler))
+        {
+            return handler;
+        }
+    }
+
+    return REDUCT_HANDLE_NIL(reduct);
+}
+
+static bool induct_view_is_within(const induct_widget_t* widget, const induct_widget_t* ancestor)
+{
+    for (const induct_widget_t* current = widget; current != NULL; current = current->parent)
+    {
+        if (current == ancestor)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static reduct_handle_t induct_view_invoke(reduct_t* reduct, induct_widget_t* root, reduct_handle_t handler,
+    reduct_handle_t state, reduct_handle_t payload)
+{
+    reduct_handle_t uiState = induct_view_ui_state(reduct, root);
+
+    reduct_handle_t input = uiState;
+    if (REDUCT_HANDLE_IS_LIST(state))
+    {
+        reduct_handle_t argv[3] = {state, uiState, payload};
+        input = reduct_merge(reduct, 3, argv);
+    }
+    else
+    {
+        reduct_handle_t argv[2] = {uiState, payload};
+        input = reduct_merge(reduct, 2, argv);
+    }
+
+    printf("INVOKE: handler callable=%d\n", (int)REDUCT_HANDLE_IS_CALLABLE(reduct, handler));
+    reduct_handle_t result = reduct_eval_call(reduct, handler, 1, &input);
+    printf("INVOKE: returned type=%s\n", REDUCT_HANDLE_GET_TYPE_STRING(result));
+
+    return result;
+}
+
+static reduct_handle_t induct_view_dispatch_handler(reduct_t* reduct, induct_widget_t* root, reduct_handle_t handler,
+    reduct_handle_t state, reduct_handle_t payload)
+{
+    reduct_handle_t next = induct_view_invoke(reduct, root, handler, state, payload);
+
+    REDUCT_HANDLE_RELEASE(reduct, state);
+
+    return next;
+}
+
+static reduct_handle_t induct_view_button_payload(reduct_t* reduct, uint32_t button)
+{
+    return REDUCT_HANDLE_CREATE_ALIST(reduct, 1, "ui-button", REDUCT_HANDLE_FROM_NUMBER((double)button));
+}
+
+static reduct_handle_t induct_view_click_payload(reduct_t* reduct, uint32_t button, uint32_t clickCount)
+{
+    return REDUCT_HANDLE_CREATE_ALIST(reduct, 2, "ui-button", REDUCT_HANDLE_FROM_NUMBER((double)button),
+        "ui-click-count", REDUCT_HANDLE_FROM_NUMBER((double)clickCount));
+}
+
+static reduct_handle_t induct_view_empty_payload(reduct_t* reduct)
+{
+    return REDUCT_HANDLE_CREATE_LIST(reduct, 0);
+}
+
+reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, const induct_window_event_t* events,
+    size_t count, reduct_handle_t state, uint64_t now)
+{
+    assert(reduct != NULL);
+
+    if (root == NULL)
+    {
+        return state;
+    }
+
+    induct_widget_ctx_t* ctx = root->ctx;
+    bool changed = false;
+
+    for (size_t i = 0; i < count; i++)
+    {
+        const induct_window_event_t* event = &events[i];
+
+        switch (event->type)
+        {
+        case INDUCT_WINDOW_EVENT_MOTION:
+        {
+            ctx->mouseX = event->motion.x;
+            ctx->mouseY = event->motion.y;
+
+            if (ctx->active == NULL)
+            {
+                break;
+            }
+
+            reduct_handle_t handler =
+                induct_view_find_handler(reduct, ctx->active, offsetof(induct_widget_handlers_t, onDrag));
+            if (!REDUCT_HANDLE_IS_NIL(handler))
+            {
+                reduct_handle_t payload = induct_view_button_payload(reduct, ctx->activeButton);
+                state = induct_view_dispatch_handler(reduct, root, handler, state, payload);
+            }
+            break;
+        }
+        case INDUCT_WINDOW_EVENT_BUTTON:
+        {
+            printf("BUTTON event: x=%f y=%f button=%u pressed=%d\n", event->button.x, event->button.y,
+                event->button.button, (int)event->button.pressed);
+            ctx->mouseX = event->button.x;
+            ctx->mouseY = event->button.y;
+
+            induct_widget_t* target = induct_widget_hit_test(root, event->button.x, event->button.y);
+
+            if (event->button.pressed)
+            {
+                printf("PRESS: target=%p\n", (void*)target);
+                ctx->active = target;
+                ctx->activeButton = event->button.button;
+
+                if (event->button.button == 1)
+                {
+                    induct_widget_t* focus = NULL;
+                    for (induct_widget_t* current = target; current != NULL; current = current->parent)
+                    {
+                        if (current->animTarget.focusable)
+                        {
+                            focus = current;
+                            break;
+                        }
+                    }
+
+                    if (focus != ctx->focused)
+                    {
+                        if (ctx->focused != NULL)
+                        {
+                            reduct_handle_t blur = induct_view_find_handler(reduct, ctx->focused,
+                                offsetof(induct_widget_handlers_t, onBlur));
+                            if (!REDUCT_HANDLE_IS_NIL(blur))
+                            {
+                                state = induct_view_dispatch_handler(reduct, root, blur, state,
+                                    induct_view_empty_payload(reduct));
+                            }
+                        }
+
+                        ctx->focused = focus;
+
+                        if (focus != NULL)
+                        {
+                            reduct_handle_t focusHandler =
+                                induct_view_find_handler(reduct, focus, offsetof(induct_widget_handlers_t, onFocus));
+                            if (!REDUCT_HANDLE_IS_NIL(focusHandler))
+                            {
+                                state = induct_view_dispatch_handler(reduct, root, focusHandler, state,
+                                    induct_view_empty_payload(reduct));
+                            }
+                        }
+
+                        changed = true;
+                    }
+
+                    if (ctx->clickCount != 0 && target == ctx->lastClickTarget &&
+                        now - ctx->lastClickTime <= INDUCT_VIEW_CLICK_TIME &&
+                        fabs(event->button.x - ctx->lastClickX) <= INDUCT_VIEW_CLICK_SLOP &&
+                        fabs(event->button.y - ctx->lastClickY) <= INDUCT_VIEW_CLICK_SLOP)
+                    {
+                        ctx->clickCount++;
+                    }
+                    else
+                    {
+                        ctx->clickCount = 1;
+                    }
+
+                    ctx->lastClickTime = now;
+                    ctx->lastClickX = event->button.x;
+                    ctx->lastClickY = event->button.y;
+                    ctx->lastClickTarget = target;
+                }
+
+                reduct_handle_t press =
+                    induct_view_find_handler(reduct, target, offsetof(induct_widget_handlers_t, onPress));
+                if (!REDUCT_HANDLE_IS_NIL(press))
+                {
+                    reduct_handle_t payload = event->button.button == 1
+                        ? induct_view_click_payload(reduct, event->button.button, ctx->clickCount)
+                        : induct_view_button_payload(reduct, event->button.button);
+                    state = induct_view_dispatch_handler(reduct, root, press, state, payload);
+                }
+
+                changed = true;
+            }
+            else
+            {
+                reduct_handle_t release =
+                    induct_view_find_handler(reduct, target, offsetof(induct_widget_handlers_t, onRelease));
+                if (!REDUCT_HANDLE_IS_NIL(release))
+                {
+                    reduct_handle_t payload = induct_view_button_payload(reduct, event->button.button);
+                    state = induct_view_dispatch_handler(reduct, root, release, state, payload);
+                }
+
+                if (event->button.button == 1 && ctx->active != NULL && induct_view_is_within(target, ctx->active))
+                {
+                    reduct_handle_t click =
+                        induct_view_find_handler(reduct, ctx->active, offsetof(induct_widget_handlers_t, onClick));
+                    printf("CLICK: active=%p within=%d clickNil=%d\n", (void*)ctx->active,
+                        (int)induct_view_is_within(target, ctx->active), (int)REDUCT_HANDLE_IS_NIL(click));
+                    if (!REDUCT_HANDLE_IS_NIL(click))
+                    {
+                        reduct_handle_t payload =
+                            induct_view_click_payload(reduct, event->button.button, ctx->clickCount);
+                        state = induct_view_dispatch_handler(reduct, root, click, state, payload);
+                    }
+                }
+
+                ctx->active = NULL;
+                changed = true;
+            }
+            break;
+        }
+        case INDUCT_WINDOW_EVENT_KEY:
+        case INDUCT_WINDOW_EVENT_WHEEL:
+        case INDUCT_WINDOW_EVENT_ENTER:
+        case INDUCT_WINDOW_EVENT_LEAVE:
+        case INDUCT_WINDOW_EVENT_NONE:
+        default:
+            break;
+        }
+    }
+
+    if (ctx->hovered != ctx->prevHovered)
+    {
+        if (ctx->prevHovered != NULL)
+        {
+            reduct_handle_t leave =
+                induct_view_find_handler(reduct, ctx->prevHovered, offsetof(induct_widget_handlers_t, onLeave));
+            if (!REDUCT_HANDLE_IS_NIL(leave))
+            {
+                state = induct_view_dispatch_handler(reduct, root, leave, state, induct_view_empty_payload(reduct));
+            }
+        }
+
+        if (ctx->hovered != NULL)
+        {
+            reduct_handle_t enter =
+                induct_view_find_handler(reduct, ctx->hovered, offsetof(induct_widget_handlers_t, onEnter));
+            if (!REDUCT_HANDLE_IS_NIL(enter))
+            {
+                state = induct_view_dispatch_handler(reduct, root, enter, state, induct_view_empty_payload(reduct));
+            }
+        }
+
+        ctx->prevHovered = ctx->hovered;
+        changed = true;
+    }
+
+    if (changed)
+    {
+        induct_view_conditions_update(root);
+    }
+
+    return state;
 }

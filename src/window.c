@@ -3,6 +3,7 @@
 #include <reduct/defs.h>
 
 #if INDUCT_PLATFORM_LINUX
+#include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -44,7 +45,24 @@ struct induct_window
     bool mouseInside;
     bool shouldClose;
     Atom wmDeleteWindow;
+    induct_window_event_t events[INDUCT_WINDOW_MAX_EVENTS];
+    size_t eventCount;
 };
+
+static void induct_window_push_event(induct_window_t* window, const induct_window_event_t* event)
+{
+    assert(window != NULL);
+    assert(event != NULL);
+
+    if (window->eventCount < INDUCT_WINDOW_MAX_EVENTS)
+    {
+        window->events[window->eventCount++] = *event;
+        return;
+    }
+
+    memmove(&window->events[0], &window->events[1], sizeof(induct_window_event_t) * (INDUCT_WINDOW_MAX_EVENTS - 1));
+    window->events[INDUCT_WINDOW_MAX_EVENTS - 1] = *event;
+}
 
 static void induct_window_shm_destroy(induct_window_t* window)
 {
@@ -168,8 +186,8 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 
     XSetWindowAttributes attr;
     attr.colormap = XCreateColormap(window->display, DefaultRootWindow(window->display), visualinfo.visual, AllocNone);
-    attr.event_mask = ExposureMask | KeyPressMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask |
-        EnterWindowMask | LeaveWindowMask | StructureNotifyMask;
+    attr.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask |
+        ButtonReleaseMask | EnterWindowMask | LeaveWindowMask | StructureNotifyMask;
     attr.background_pixmap = None;
     attr.border_pixel = 0;
 
@@ -179,8 +197,8 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 
     XStoreName(window->display, window->handle, title);
     XSelectInput(window->display, window->handle,
-        ExposureMask | KeyPressMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | EnterWindowMask |
-            LeaveWindowMask | StructureNotifyMask);
+        ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask |
+            EnterWindowMask | LeaveWindowMask | StructureNotifyMask);
 
     XSetWindowBackgroundPixmap(window->display, window->handle, None);
 
@@ -199,6 +217,9 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
     XSetWMProtocols(window->display, window->handle, &window->wmDeleteWindow, 1);
 
     XMapWindow(window->display, window->handle);
+
+    XkbSetDetectableAutoRepeat(window->display, True, NULL);
+
     XSync(window->display, False);
 
     window->gc = XCreateGC(window->display, window->handle, 0, NULL);
@@ -279,6 +300,62 @@ void induct_window_get_input(induct_window_t* window, induct_window_input_t* inp
     input->mouseInside = window->mouseInside;
 }
 
+const induct_window_event_t* induct_window_get_events(induct_window_t* window, size_t* count)
+{
+    assert(window != NULL);
+
+    if (count != NULL)
+    {
+        *count = window->eventCount;
+    }
+
+    return window->eventCount > 0 ? window->events : NULL;
+}
+
+static void induct_window_push_key(induct_window_t* window, XKeyEvent* key, bool pressed)
+{
+    KeySym keysym = XLookupKeysym(key, 0);
+    if (keysym == NoSymbol)
+    {
+        return;
+    }
+
+    induct_window_event_t event = {0};
+    event.type = INDUCT_WINDOW_EVENT_KEY;
+    event.key.pressed = pressed;
+    event.key.keysym = (uint32_t)keysym;
+    if (key->state & ShiftMask)
+    {
+        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_SHIFT;
+    }
+    if (key->state & ControlMask)
+    {
+        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_CTRL;
+    }
+    if (key->state & Mod1Mask)
+    {
+        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_ALT;
+    }
+    if (key->state & Mod4Mask)
+    {
+        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_SUPER;
+    }
+
+    induct_window_push_event(window, &event);
+}
+
+static void induct_window_push_button(induct_window_t* window, const XButtonEvent* button, bool pressed)
+{
+    induct_window_event_t event = {0};
+    event.type = INDUCT_WINDOW_EVENT_BUTTON;
+    event.button.x = (double)button->x;
+    event.button.y = (double)button->y;
+    event.button.button = (uint32_t)button->button;
+    event.button.pressed = pressed;
+
+    induct_window_push_event(window, &event);
+}
+
 void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_rect_t src, induct_rect_t dest)
 {
     assert(window != NULL);
@@ -342,6 +419,8 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
         induct_window_wait(window, timeout);
     }
 
+    window->eventCount = 0;
+
     XEvent event;
     while (XPending(window->display))
     {
@@ -355,14 +434,37 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
             }
             break;
         case KeyPress:
-            printf("KeyPress: keycode=%u\n", event.xkey.keycode);
+            induct_window_push_key(window, &event.xkey, true);
+            break;
+        case KeyRelease:
+            induct_window_push_key(window, &event.xkey, false);
             break;
         case MotionNotify:
+        {
+            induct_window_event_t motion = {0};
+            motion.type = INDUCT_WINDOW_EVENT_MOTION;
+            motion.motion.x = (double)event.xmotion.x;
+            motion.motion.y = (double)event.xmotion.y;
+            induct_window_push_event(window, &motion);
+
             window->mouseX = (double)event.xmotion.x;
             window->mouseY = (double)event.xmotion.y;
             window->mouseInside = true;
             break;
+        }
         case ButtonPress:
+            if (event.xbutton.button == Button4 || event.xbutton.button == Button5)
+            {
+                induct_window_event_t wheel = {0};
+                wheel.type = INDUCT_WINDOW_EVENT_WHEEL;
+                wheel.wheel.x = (double)event.xbutton.x;
+                wheel.wheel.y = (double)event.xbutton.y;
+                wheel.wheel.z = event.xbutton.button == Button4 ? 1.0 : -1.0;
+                induct_window_push_event(window, &wheel);
+                break;
+            }
+
+            induct_window_push_button(window, &event.xbutton, true);
             if (event.xbutton.button == Button1)
             {
                 window->mousePressed = true;
@@ -371,17 +473,35 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
             }
             break;
         case ButtonRelease:
+            if (event.xbutton.button == Button4 || event.xbutton.button == Button5)
+            {
+                break;
+            }
+
+            induct_window_push_button(window, &event.xbutton, false);
             if (event.xbutton.button == Button1)
             {
                 window->mousePressed = false;
             }
             break;
         case EnterNotify:
+        {
+            induct_window_event_t enter = {0};
+            enter.type = INDUCT_WINDOW_EVENT_ENTER;
+            induct_window_push_event(window, &enter);
+
             window->mouseInside = true;
             break;
+        }
         case LeaveNotify:
+        {
+            induct_window_event_t leave = {0};
+            leave.type = INDUCT_WINDOW_EVENT_LEAVE;
+            induct_window_push_event(window, &leave);
+
             window->mouseInside = false;
             break;
+        }
         case ConfigureNotify:
             window->width = event.xconfigure.width;
             window->height = event.xconfigure.height;

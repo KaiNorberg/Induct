@@ -254,6 +254,17 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
     child->ctx = parent->ctx;
     child->dirty = INDUCT_DIRTY_ALL;
 
+    child->handlers.onClick = REDUCT_HANDLE_NIL(reduct);
+    child->handlers.onPress = child->handlers.onClick;
+    child->handlers.onRelease = child->handlers.onClick;
+    child->handlers.onDrag = child->handlers.onClick;
+    child->handlers.onEnter = child->handlers.onClick;
+    child->handlers.onLeave = child->handlers.onClick;
+    child->handlers.onFocus = child->handlers.onClick;
+    child->handlers.onBlur = child->handlers.onClick;
+    child->handlers.onKeyDown = child->handlers.onClick;
+    child->handlers.onKeyUp = child->handlers.onClick;
+
     if (parent->childrenTail == NULL)
     {
         parent->children = child;
@@ -346,6 +357,7 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
     widget->ctx->reduct = reduct;
+    widget->ctx->lastModel = REDUCT_HANDLE_NIL(reduct);
     widget->dirty = INDUCT_DIRTY_ALL;
 
     reduct_error_t error = REDUCT_ERROR();
@@ -396,6 +408,17 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         reduct_atom_retain(reduct, widget->ctx->easeIn);
         reduct_atom_retain(reduct, widget->ctx->easeOut);
         reduct_atom_retain(reduct, widget->ctx->easeInOut);
+
+        widget->handlers.onClick = REDUCT_HANDLE_NIL(reduct);
+        widget->handlers.onPress = widget->handlers.onClick;
+        widget->handlers.onRelease = widget->handlers.onClick;
+        widget->handlers.onDrag = widget->handlers.onClick;
+        widget->handlers.onEnter = widget->handlers.onClick;
+        widget->handlers.onLeave = widget->handlers.onClick;
+        widget->handlers.onFocus = widget->handlers.onClick;
+        widget->handlers.onBlur = widget->handlers.onClick;
+        widget->handlers.onKeyDown = widget->handlers.onClick;
+        widget->handlers.onKeyUp = widget->handlers.onClick;
     }
 
     if (!REDUCT_ERROR_SUCCESS(&error))
@@ -471,6 +494,11 @@ void induct_widget_free(induct_widget_t* widget)
     reduct_atom_release(widget->ctx->reduct, widget->ctx->easeOut);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->easeInOut);
 
+    if (!REDUCT_HANDLE_IS_NIL(widget->ctx->lastModel))
+    {
+        REDUCT_HANDLE_RELEASE(reduct, widget->ctx->lastModel);
+    }
+
     free(widget->ctx);
     free(widget);
 }
@@ -501,35 +529,44 @@ void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out
     }
 }
 
-void induct_widget_set_id(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* id)
+void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id)
 {
     if (widget == NULL)
     {
         return;
     }
 
-    reduct_atom_release(reduct, widget->id);
     widget->id = id;
-    reduct_atom_retain(reduct, widget->id);
 }
 
-void induct_widget_set_content(reduct_t* reduct, induct_widget_t* widget, reduct_atom_t* content)
+void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content)
 {
-    assert(widget != NULL);
+    if (widget == NULL)
+    {
+        return;
+    }
 
     if (widget->content == content)
     {
         return;
     }
 
-    reduct_atom_release(reduct, widget->content);
     widget->content = content;
-    reduct_atom_retain(reduct, widget->content);
 
     induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
 }
 
-void induct_widget_attach_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font)
+void induct_widget_set_handlers(induct_widget_t* widget, const induct_widget_handlers_t* handlers)
+{
+    if (widget == NULL)
+    {
+        return;
+    }
+
+    widget->handlers = *handlers;
+}
+
+void induct_widget_set_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font)
 {
     assert(root != NULL);
     assert(root->parent == NULL);
@@ -538,10 +575,8 @@ void induct_widget_attach_text(induct_widget_t* root, induct_text_t* text, induc
     root->ctx->font = font;
 }
 
-void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_widget_props_t* props, uint64_t now)
+void induct_widget_set_props(induct_widget_t* widget, induct_widget_props_t* props, uint64_t now)
 {
-    REDUCT_UNUSED(reduct);
-
     if (widget == NULL)
     {
         return;
@@ -581,6 +616,11 @@ void induct_widget_set_props(reduct_t* reduct, induct_widget_t* widget, induct_w
 
 static void induct_widget_advance_one(induct_widget_t* widget, uint64_t now)
 {
+    if (widget == NULL)
+    {
+        return;
+    }
+
     if (widget->animMask == 0)
     {
         return;

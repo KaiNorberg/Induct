@@ -77,6 +77,9 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
             induct_window_poll_events(window, timeout);
 
+            size_t eventCount = 0;
+            const induct_window_event_t* events = induct_window_get_events(window, &eventCount);
+
             induct_window_input_t input;
             induct_window_get_input(window, &input);
             induct_view_input(reduct, root, &input);
@@ -84,9 +87,11 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
             uint64_t now = induct_window_now(window);
             uint64_t start = now;
 
+            state = induct_view_dispatch(reduct, root, events, eventCount, state, now);
+
             induct_view_call(reduct, view, state, now, &root);
 
-            induct_widget_attach_text(root, text, font);
+            induct_widget_set_text(root, text, font);
 
             int32_t windowWidth;
             int32_t windowHeight;

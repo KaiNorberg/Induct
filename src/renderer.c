@@ -1,6 +1,6 @@
 #include "induct/rect.h"
-#include <induct/renderer.h>
 #include <induct/font.h>
+#include <induct/renderer.h>
 #include <induct/widget.h>
 
 #include <stdio.h>
@@ -63,13 +63,13 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
 
     induct_renderer_draw_box(renderer, widget->layout, &box);
 
-   if (widget->content != NULL && widget->ctx->font != NULL)
+    if (widget->content != NULL && widget->ctx->font != NULL)
     {
         induct_font_metrics_t metrics;
         induct_font_get_metrics(widget->ctx->font, props.fontSize, &metrics);
 
         induct_rect_t box;
-        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, &box);
+        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, widget->content->length, &box);
         const double textWidth = INDUCT_RECT_WIDTH(box);
         const double textHeight = metrics.ascent + metrics.descent;
 
@@ -80,8 +80,8 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
         const double width = right > left ? right - left : 0.0;
         const double height = bottom > top ? bottom - top : 0.0;
 
-        const bool column = (props.flexDirection == INDUCT_FLEX_DIRECTION_COLUMN
-            || props.flexDirection == INDUCT_FLEX_DIRECTION_COLUMN_REVERSE);
+        const bool column = (props.flexDirection == INDUCT_FLEX_DIRECTION_COLUMN ||
+            props.flexDirection == INDUCT_FLEX_DIRECTION_COLUMN_REVERSE);
 
         const double mainSpace = column ? height - textHeight : width - textWidth;
         const double crossSpace = column ? width - textWidth : height - textHeight;
@@ -111,8 +111,9 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
         induct_renderer_push_clip(renderer, clip);
         induct_renderer_push_blend_mode(renderer, INDUCT_BLEND_ALPHA);
         induct_renderer_draw_text(renderer, widget->ctx->font, props.fontSize,
-            clip.left + (column ? crossOffset : mainOffset), clip.top + (column ? mainOffset : crossOffset) + metrics.ascent,
-            widget->content->string, props.color);
+            clip.left + (column ? crossOffset : mainOffset),
+            clip.top + (column ? mainOffset : crossOffset) + metrics.ascent, widget->content->string,
+            widget->content->length, props.color);
         induct_renderer_pop_blend_mode(renderer);
         induct_renderer_pop_clip(renderer);
     }
@@ -140,7 +141,7 @@ bool induct_renderer_draw_widget(induct_renderer_t* renderer, induct_widget_t* w
 }
 
 void induct_renderer_draw_text(induct_renderer_t* renderer, induct_font_t* font, double size, double x, double y,
-    const char* string, induct_pixel_t color)
+    const char* string, size_t length, induct_pixel_t color)
 {
     if (string == NULL)
     {
@@ -149,11 +150,11 @@ void induct_renderer_draw_text(induct_renderer_t* renderer, induct_font_t* font,
 
     double pen = 0;
     const char* c = string;
-    while (*c != '\0')
+    while ((size_t)c - (size_t)string < length)
     {
-        uint32_t length = 0;
-        const uint32_t codepoint = induct_font_decode_utf8(c, &length);
-        c += length;
+        uint32_t codepointLength = 0;
+        const uint32_t codepoint = induct_font_decode_utf8(c, &codepointLength);
+        c += codepointLength;
 
         induct_glyph_t glyph;
         induct_font_get_glyph(font, size, codepoint, &glyph);
@@ -163,8 +164,8 @@ void induct_renderer_draw_text(induct_renderer_t* renderer, induct_font_t* font,
             const double left = floor(x + pen + glyph.bearingX + 0.5);
             const double top = floor(y - glyph.bearingY + 0.5);
             induct_renderer_draw_texture(renderer,
-                INDUCT_RECT(left, top, INDUCT_RECT_WIDTH(glyph.rect), INDUCT_RECT_HEIGHT(glyph.rect)),
-                glyph.rect, glyph.atlas, color);
+                INDUCT_RECT(left, top, INDUCT_RECT_WIDTH(glyph.rect), INDUCT_RECT_HEIGHT(glyph.rect)), glyph.rect,
+                glyph.atlas, color);
         }
 
         pen += glyph.advance;

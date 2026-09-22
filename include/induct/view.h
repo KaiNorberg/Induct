@@ -68,6 +68,65 @@
  *
  * ---
  *
+ * ## UI Event State
+ *
+ * When an event handler is invoked, it receives the application state with the global UI state and the included event
+ * only keys.
+ *
+ * ### ui-button
+ *
+ * The one-based index of the button that triggered the event, present on `on-press`, `on-release`,
+ * `on-click` and `on-drag` payloads.
+ *
+ * ### ui-click-count
+ *
+ * The number of consecutive clicks in a sequence, present on `on-press` and `on-click` payloads. A double click reports
+ * `2`, a triple click `3`, and so on.
+ *
+ * ---
+ *
+ * ## Event Handlers
+ *
+ * Event handlers are properties whose value is a callable taking the current state, with the global
+ * UI state and UI event state injected, and returning the new application state.
+ *
+ * Handlers are resolved by walking from the event target widget towards the root and dispatching to
+ * the nearest self-or-ancestor with the relevant handler, such that a click on the label of a button
+ * invokes the `on-click` of the button. Dispatch stops at the first handler found.
+ *
+ * Included below is a list of all event handler properties.
+ *
+ * ### on-click
+ *
+ * Invoked when the primary button is released over the same widget, or a descendant of the widget,
+ * that the press occurred on. Moving the pointer off of the widget between press and release
+ * cancels the click.
+ *
+ * ### on-press / on-release
+ *
+ * Invoked when any button is pressed over, or released over, the widget or one of its descendants.
+ *
+ * ### on-drag
+ *
+ * Invoked on pointer motion while the widget, or one of its descendants, is active, i.e. while a
+ * button that was pressed on the widget is held.
+ *
+ * ### on-enter / on-leave
+ *
+ * Invoked when the hovered widget changes. `on-leave` is invoked on the previously hovered chain
+ * before `on-enter` is invoked on the newly hovered chain.
+ *
+ * ### on-focus / on-blur
+ *
+ * Invoked when the focused widget changes. `on-blur` is invoked on the previously focused chain
+ * before `on-focus` is invoked on the newly focused chain.
+ *
+ * ### on-key-down / on-key-up
+ *
+ * @todo Key handlers
+ *
+ * ---
+ *
  * ## Properties
  *
  * Included below is a list of all widget properties.
@@ -391,9 +450,42 @@ void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_
  *
  * @param reduct Pointer to the Reduct structure.
  * @param root The root widget of the tree, or `NULL`.
- * @param input Pointer to an `induct_view_input_t` describing the current input.
+ * @param input Pointer to an `induct_window_input_t` describing the current input.
  */
 void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_window_input_t* input);
+
+/**
+ * @brief Refresh the condition chains of the widget tree.
+ *
+ * Clears all hover, active and focus conditions and re-applies them from the current context. Called
+ * automatically by `induct_view_input()` and `induct_view_dispatch()`.
+ *
+ * @param root The root widget of the tree, or `NULL`.
+ */
+void induct_view_conditions_update(induct_widget_t* root);
+
+/**
+ * @brief Build the global UI state association list of the widget tree.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param root The root widget of the tree, or `NULL`, which produces `nil`.
+ * @return Handle to the association list of `ui-*` keys.
+ */
+reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_t* root);
+
+/**
+ * @brief Dispatch the events of the last poll to the event handlers of the widget tree.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param root The root widget of the tree, or `NULL`, which leaves the state untouched.
+ * @param events Array of events collected by the last call to `induct_window_poll_events()`.
+ * @param count The number of events in `events`.
+ * @param state Handle of the current application state.
+ * @param now The current monotonic time in nanoseconds, used for multi-click detection.
+ * @return The new application state.
+ */
+reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, const induct_window_event_t* events,
+    size_t count, reduct_handle_t state, uint64_t now);
 
 /** @} */
 
