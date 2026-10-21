@@ -1,6 +1,9 @@
 #include <induct/view.h>
+#include <math.h>
 #include <reduct/reduct.h>
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct induct_widget_raw
@@ -847,3 +850,329 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
 
     return state;
 }
+
+#ifdef INDUCT_TESTING
+
+#include "test.h"
+
+static reduct_handle_t induct_test_view_lookup(reduct_t* reduct, reduct_handle_t alist, const char* key)
+{
+    if (!REDUCT_HANDLE_IS_LIST(alist))
+    {
+        return REDUCT_HANDLE_NIL(reduct);
+    }
+
+    reduct_list_t* list = REDUCT_HANDLE_TO_LIST(alist);
+    for (size_t i = 0; i < list->length; i++)
+    {
+        reduct_handle_t pair = list->handles[i];
+        if (!REDUCT_HANDLE_IS_LIST(pair))
+        {
+            continue;
+        }
+
+        reduct_list_t* entries = REDUCT_HANDLE_TO_LIST(pair);
+        if (entries->length != 2)
+        {
+            continue;
+        }
+
+        reduct_atom_t* entryKey = REDUCT_HANDLE_TO_ATOM(entries->handles[0]);
+        if (reduct_atom_is_equal(entryKey, key, strlen(key)))
+        {
+            return entries->handles[1];
+        }
+    }
+
+    return REDUCT_HANDLE_NIL(reduct);
+}
+
+static reduct_handle_t inductTestViewModel;
+static int inductTestViewHandlerCalls = 0;
+static reduct_handle_t inductTestViewHandlerResult;
+
+static reduct_handle_t induct_test_view_callable(reduct_t* reduct, size_t argc, reduct_handle_t* argv)
+{
+    (void)reduct;
+    (void)argc;
+    (void)argv;
+    return inductTestViewModel;
+}
+
+static reduct_handle_t induct_test_view_handler(reduct_t* reduct, size_t argc, reduct_handle_t* argv)
+{
+    (void)reduct;
+    (void)argc;
+    (void)argv;
+    inductTestViewHandlerCalls++;
+    return inductTestViewHandlerResult;
+}
+
+static reduct_handle_t induct_test_view_alist(reduct_t* reduct, ...)
+{
+    va_list args;
+    va_start(args, reduct);
+
+    size_t count = 0;
+    va_list countArgs;
+    va_copy(countArgs, args);
+    while (va_arg(countArgs, const char*) != NULL)
+    {
+        (void)va_arg(countArgs, reduct_handle_t);
+        count++;
+    }
+    va_end(countArgs);
+
+    reduct_list_entry_t* entries = malloc(count * sizeof(reduct_list_entry_t));
+    for (size_t i = 0; i < count; i++)
+    {
+        entries[i].key = va_arg(args, const char*);
+        entries[i].value = va_arg(args, reduct_handle_t);
+    }
+    va_end(args);
+
+    reduct_handle_t alist = REDUCT_HANDLE_FROM_LIST(reduct_list_new_alist_entries(reduct, count, entries));
+    free(entries);
+    return alist;
+}
+
+INDUCT_TEST_DEFINE(view_call_builds_tree)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    reduct_handle_t childModel = induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "btn"),
+        "flex-basis", REDUCT_HANDLE_CREATE_NUMBER(reduct, 50.0), NULL);
+    reduct_handle_t children = REDUCT_HANDLE_FROM_LIST(reduct_list_new_handles(reduct, 1, &childModel));
+    inductTestViewModel = induct_test_view_alist(reduct, "flex-direction",
+        REDUCT_HANDLE_CREATE_STRING(reduct, "column"), "children", children, NULL);
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    induct_widget_t* root = NULL;
+    induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable), REDUCT_HANDLE_NIL(reduct),
+        0, &root);
+
+    INDUCT_TEST_ASSERT(root != NULL);
+    INDUCT_TEST_ASSERT(root->children != NULL);
+    INDUCT_TEST_ASSERT(root->children->sibling == NULL);
+    INDUCT_TEST_ASSERT_NEAR(root->animTarget.flexDirection, INDUCT_FLEX_DIRECTION_COLUMN, 0.000001);
+
+    induct_widget_t* child = root->children;
+    INDUCT_TEST_ASSERT(child->id != NULL);
+    INDUCT_TEST_ASSERT(reduct_atom_is_equal(child->id, "btn", 3));
+    INDUCT_TEST_ASSERT_NEAR(child->animTarget.flexBasis, 50.0, 0.000001);
+
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_call_updates_tree)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    reduct_handle_t firstModel = induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "a"), NULL);
+    reduct_handle_t secondModel = induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "b"), NULL);
+    reduct_handle_t children =
+        REDUCT_HANDLE_FROM_LIST(reduct_list_new_handles(reduct, 2, (reduct_handle_t[]){firstModel, secondModel}));
+    inductTestViewModel = induct_test_view_alist(reduct, "children", children, NULL);
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    induct_widget_t* root = NULL;
+    induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable), REDUCT_HANDLE_NIL(reduct),
+        0, &root);
+    induct_widget_t* first = root->children;
+    induct_widget_t* second = first->sibling;
+    INDUCT_TEST_ASSERT(first != NULL && second != NULL);
+
+    induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable), REDUCT_HANDLE_NIL(reduct),
+        0, &root);
+    INDUCT_TEST_ASSERT(root->children == first);
+    INDUCT_TEST_ASSERT(root->children->sibling == second);
+
+    children = REDUCT_HANDLE_FROM_LIST(reduct_list_new_handles(reduct, 1, &firstModel));
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    inductTestViewModel = induct_test_view_alist(reduct, "children", children, NULL);
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable), REDUCT_HANDLE_NIL(reduct),
+        0, &root);
+    INDUCT_TEST_ASSERT(root->children == first);
+    INDUCT_TEST_ASSERT(first->sibling == NULL);
+    INDUCT_TEST_ASSERT(root->childrenTail == first);
+
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_call_invalid_enum)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    inductTestViewModel = induct_test_view_alist(reduct, "display", REDUCT_HANDLE_CREATE_STRING(reduct, "bogus"), NULL);
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    induct_widget_t* root = NULL;
+    reduct_error_t error = REDUCT_ERROR();
+    REDUCT_ERROR_TRY(reduct, &error)
+    {
+        induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable),
+            REDUCT_HANDLE_NIL(reduct), 0, &root);
+    }
+
+    INDUCT_TEST_ASSERT(!REDUCT_ERROR_SUCCESS(&error));
+
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    if (root != NULL)
+    {
+        induct_widget_free(root);
+    }
+}
+
+INDUCT_TEST_DEFINE(view_input_ui_state)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    reduct_atom_t* id = reduct_atom_lookup(reduct, "panel", 5, REDUCT_ATOM_LOOKUP_NONE);
+    induct_widget_set_id(child, id);
+
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    child->layout = INDUCT_RECT(0, 0, 50, 100);
+
+    induct_window_input_t input = {.mouseX = 25.0, .mouseY = 50.0, .mousePressed = true, .mouseInside = true};
+    induct_view_input(reduct, root, &input);
+
+    INDUCT_TEST_ASSERT(root->ctx->hovered == child);
+    INDUCT_TEST_ASSERT((child->condition & INDUCT_WIDGET_CONDITION_HOVERED) != 0);
+    INDUCT_TEST_ASSERT((root->condition & INDUCT_WIDGET_CONDITION_HOVERED) != 0);
+
+    reduct_handle_t uiState = induct_view_ui_state(reduct, root);
+    INDUCT_TEST_ASSERT_NEAR(reduct_handle_as_number(reduct, induct_test_view_lookup(reduct, uiState, "ui-mouse-x")),
+        25.0, 0.000001);
+    INDUCT_TEST_ASSERT(REDUCT_HANDLE_IS_NUMBER(REDUCT_HANDLE_FROM_BOOL(reduct, true))
+            ? reduct_handle_as_number(reduct, induct_test_view_lookup(reduct, uiState, "ui-mouse-pressed")) == 1.0
+            : false);
+
+    reduct_handle_t hoverId = induct_test_view_lookup(reduct, uiState, "ui-hover-id");
+    INDUCT_TEST_ASSERT(!REDUCT_HANDLE_IS_NIL(hoverId));
+    INDUCT_TEST_ASSERT(REDUCT_HANDLE_TO_ATOM(hoverId) == id);
+
+    input.mouseInside = false;
+    input.mousePressed = false;
+    induct_view_input(reduct, root, &input);
+    INDUCT_TEST_ASSERT(root->ctx->hovered == NULL);
+    INDUCT_TEST_ASSERT((child->condition & INDUCT_WIDGET_CONDITION_HOVERED) == 0);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_click)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    child->layout = INDUCT_RECT(0, 0, 50, 100);
+
+    induct_widget_handlers_t handlers = {0};
+    handlers.onClick = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onPress = REDUCT_HANDLE_NIL(reduct);
+    handlers.onRelease = REDUCT_HANDLE_NIL(reduct);
+    handlers.onDrag = REDUCT_HANDLE_NIL(reduct);
+    handlers.onEnter = REDUCT_HANDLE_NIL(reduct);
+    handlers.onLeave = REDUCT_HANDLE_NIL(reduct);
+    handlers.onFocus = REDUCT_HANDLE_NIL(reduct);
+    handlers.onBlur = REDUCT_HANDLE_NIL(reduct);
+    handlers.onKeyDown = REDUCT_HANDLE_NIL(reduct);
+    handlers.onKeyUp = REDUCT_HANDLE_NIL(reduct);
+    induct_widget_set_handlers(child, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+    inductTestViewHandlerResult = REDUCT_HANDLE_CREATE_NUMBER(reduct, 42.0);
+
+    induct_window_event_t events[2] = {0};
+    events[0].type = INDUCT_WINDOW_EVENT_BUTTON;
+    events[0].button.x = 25.0;
+    events[0].button.y = 50.0;
+    events[0].button.pressed = true;
+    events[0].button.button = 1;
+    events[1].type = INDUCT_WINDOW_EVENT_BUTTON;
+    events[1].button.x = 25.0;
+    events[1].button.y = 50.0;
+    events[1].button.pressed = false;
+    events[1].button.button = 1;
+
+    reduct_handle_t state = induct_view_dispatch(reduct, root, events, 2, REDUCT_HANDLE_NIL(reduct), 1000000000);
+
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
+    INDUCT_TEST_ASSERT_NEAR(reduct_handle_as_number(reduct, state), 42.0, 0.000001);
+    INDUCT_TEST_ASSERT(root->ctx->active == NULL);
+
+    inductTestViewHandlerCalls = 0;
+    events[0].button.pressed = true;
+    events[1].button.x = 150.0;
+    events[1].button.y = 50.0;
+    state = induct_view_dispatch(reduct, root, events, 2, REDUCT_HANDLE_NIL(reduct), 2000000000);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 0);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_hover_and_focus)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    child->layout = INDUCT_RECT(0, 0, 50, 100);
+    child->animTarget.focusable = true;
+
+    induct_widget_handlers_t handlers = {0};
+    handlers.onEnter = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onLeave = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onFocus = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onBlur = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onClick = REDUCT_HANDLE_NIL(reduct);
+    handlers.onPress = REDUCT_HANDLE_NIL(reduct);
+    handlers.onRelease = REDUCT_HANDLE_NIL(reduct);
+    handlers.onDrag = REDUCT_HANDLE_NIL(reduct);
+    handlers.onKeyDown = REDUCT_HANDLE_NIL(reduct);
+    handlers.onKeyUp = REDUCT_HANDLE_NIL(reduct);
+    induct_widget_set_handlers(child, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+
+    induct_window_input_t input = {.mouseX = 25.0, .mouseY = 50.0, .mousePressed = false, .mouseInside = true};
+    induct_view_input(reduct, root, &input);
+    induct_view_dispatch(reduct, root, NULL, 0, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
+
+    induct_window_event_t press = {.type = INDUCT_WINDOW_EVENT_BUTTON};
+    press.button.x = 25.0;
+    press.button.y = 50.0;
+    press.button.pressed = true;
+    press.button.button = 1;
+    induct_view_dispatch(reduct, root, &press, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT(root->ctx->focused == child);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 2);
+
+    induct_window_event_t pressOutside = {.type = INDUCT_WINDOW_EVENT_BUTTON};
+    pressOutside.button.x = 150.0;
+    pressOutside.button.y = 50.0;
+    pressOutside.button.pressed = true;
+    pressOutside.button.button = 1;
+    induct_view_dispatch(reduct, root, &pressOutside, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT(root->ctx->focused == NULL);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 3);
+
+    input.mouseX = 150.0;
+    induct_view_input(reduct, root, &input);
+    induct_view_dispatch(reduct, root, NULL, 0, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 4);
+
+    induct_widget_free(root);
+}
+
+#endif /* INDUCT_TESTING */

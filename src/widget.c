@@ -711,3 +711,143 @@ induct_widget_t* induct_widget_hit_test(induct_widget_t* widget, double x, doubl
 
     return widget;
 }
+
+#ifdef INDUCT_TESTING
+
+#include "test.h"
+
+INDUCT_TEST_DEFINE(widget_easing)
+{
+    INDUCT_TEST_ASSERT_NEAR(induct_easing_apply(INDUCT_WIDGET_EASING_LINEAR, 0.5), 0.5, 0.000001);
+    for (size_t easing = 0; easing <= (size_t)INDUCT_WIDGET_EASING_IN_OUT; easing++)
+    {
+        INDUCT_TEST_ASSERT_NEAR(induct_easing_apply((induct_widget_easing_t)easing, 0.0), 0.0, 0.000001);
+        INDUCT_TEST_ASSERT_NEAR(induct_easing_apply((induct_widget_easing_t)easing, 1.0), 1.0, 0.000001);
+    }
+
+    INDUCT_TEST_ASSERT(induct_easing_apply(INDUCT_WIDGET_EASING_IN, 0.25) < 0.25);
+    INDUCT_TEST_ASSERT(induct_easing_apply(INDUCT_WIDGET_EASING_OUT, 0.25) > 0.25);
+    INDUCT_TEST_ASSERT_NEAR(induct_easing_apply(INDUCT_WIDGET_EASING_IN_OUT, 0.5), 0.5, 0.000001);
+
+    INDUCT_TEST_ASSERT_NEAR(induct_easing_apply(INDUCT_WIDGET_EASING_IN, -1.0), 0.0, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(induct_easing_apply(INDUCT_WIDGET_EASING_IN, 2.0), 1.0, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(induct_easing_apply((induct_widget_easing_t)123, 0.5), 0.5, 0.000001);
+}
+
+INDUCT_TEST_DEFINE(widget_props_immediate)
+{
+    induct_widget_t* widget = induct_widget_new(inductTestReduct, NULL);
+
+    induct_widget_props_t props = {0};
+    props.flexBasis = 50.0;
+    props.transition = 0.0;
+
+    induct_widget_set_props(widget, &props, 1000);
+    INDUCT_TEST_ASSERT(widget->animTargetSet);
+    INDUCT_TEST_ASSERT_EQ(widget->animMask, 0);
+
+    induct_widget_props_t out;
+    induct_widget_get_props(widget, &out, 1000);
+    INDUCT_TEST_ASSERT_NEAR(out.flexBasis, 50.0, 0.000001);
+
+    props.flexBasis = 80.0;
+    induct_widget_set_props(widget, &props, 2000);
+    INDUCT_TEST_ASSERT_EQ(widget->animMask, 0);
+    induct_widget_get_props(widget, &out, 2000);
+    INDUCT_TEST_ASSERT_NEAR(out.flexBasis, 80.0, 0.000001);
+
+    induct_widget_set_props(widget, &props, 3000);
+    INDUCT_TEST_ASSERT_EQ(widget->animMask, 0);
+
+    induct_widget_free(widget);
+}
+
+INDUCT_TEST_DEFINE(widget_props_transition)
+{
+    induct_widget_t* widget = induct_widget_new(inductTestReduct, NULL);
+
+    induct_widget_props_t from = {0};
+    from.flexBasis = 0.0;
+    induct_widget_set_props(widget, &from, 0);
+
+    uint64_t start = 1000000000;
+    induct_widget_props_t to = from;
+    to.flexBasis = 100.0;
+    to.transition = 100.0; // Milliseconds.
+    to.display = INDUCT_DISPLAY_NONE;
+    induct_widget_set_props(widget, &to, start);
+
+    INDUCT_TEST_ASSERT(widget->animMask != 0);
+    INDUCT_TEST_ASSERT_EQ(widget->animStart, start);
+    INDUCT_TEST_ASSERT_EQ(induct_widget_deadline(widget), start + 100000000);
+
+    induct_widget_props_t out;
+    induct_widget_get_props(widget, &out, start + 50000000);
+    INDUCT_TEST_ASSERT_NEAR(out.flexBasis, 50.0, 0.001);
+
+    INDUCT_TEST_ASSERT(out.display == INDUCT_DISPLAY_NONE);
+
+    induct_widget_advance(widget, start + 100000000);
+    INDUCT_TEST_ASSERT_EQ(widget->animMask, 0);
+    induct_widget_get_props(widget, &out, start + 100000000);
+    INDUCT_TEST_ASSERT_NEAR(out.flexBasis, 100.0, 0.000001);
+
+    induct_widget_free(widget);
+}
+
+INDUCT_TEST_DEFINE(widget_dirty_propagation)
+{
+    induct_widget_t* root = induct_widget_new(inductTestReduct, NULL);
+    induct_widget_t* child = induct_widget_new(inductTestReduct, root);
+    induct_widget_t* grandChild = induct_widget_new(inductTestReduct, child);
+
+    induct_widget_mark_dirty(grandChild, INDUCT_DIRTY_PROPS);
+
+    INDUCT_TEST_ASSERT((grandChild->dirty & INDUCT_DIRTY_PROPS) != 0);
+    INDUCT_TEST_ASSERT(
+        (child->dirty &
+            (INDUCT_DIRTY_MEASURE_WIDTH | INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT | INDUCT_DIRTY_RENDER)) ==
+        (INDUCT_DIRTY_MEASURE_WIDTH | INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT | INDUCT_DIRTY_RENDER));
+    INDUCT_TEST_ASSERT((root->dirty & INDUCT_DIRTY_LAYOUT) != 0);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(widget_free_middle_child)
+{
+    induct_widget_t* root = induct_widget_new(inductTestReduct, NULL);
+    induct_widget_t* first = induct_widget_new(inductTestReduct, root);
+    induct_widget_t* middle = induct_widget_new(inductTestReduct, root);
+    induct_widget_t* last = induct_widget_new(inductTestReduct, root);
+
+    induct_widget_free(middle);
+
+    INDUCT_TEST_ASSERT(root->children == first);
+    INDUCT_TEST_ASSERT(first->sibling == last);
+    INDUCT_TEST_ASSERT(last->sibling == NULL);
+    INDUCT_TEST_ASSERT(root->childrenTail == last);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(widget_hit_test)
+{
+    induct_widget_t* root = induct_widget_new(inductTestReduct, NULL);
+    induct_widget_t* child = induct_widget_new(inductTestReduct, root);
+    induct_widget_t* hidden = induct_widget_new(inductTestReduct, root);
+
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    child->layout = INDUCT_RECT(0, 0, 50, 100);
+    hidden->layout = INDUCT_RECT(100, 0, 150, 100);
+    hidden->animTarget.display = INDUCT_DISPLAY_NONE;
+
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 25, 25) == child);
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 75, 25) == root);
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 125, 25) == root);
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 300, 300) == NULL);
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(NULL, 0, 0) == NULL);
+
+    induct_widget_free(root);
+}
+
+#endif /* INDUCT_TESTING */

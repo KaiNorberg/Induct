@@ -11,6 +11,10 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#ifdef INDUCT_TESTING
+#include "test.h"
+#endif
+
 #define INDUCT_CONFIG_MAX_STRING 256
 
 #define INDUCT_ANIMATION_FRAME_INTERVAL (INDUCT_NSEC_PER_SEC / 60)
@@ -142,6 +146,10 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
 reduct_handle_t reduct_module_init(reduct_t* reduct)
 {
+#ifdef INDUCT_TESTING
+    induct_test_run(reduct);
+#endif
+
     static reduct_schema_t configSchema[] = {
         REDUCT_SCHEMA_FIELD("surface", induct_config_t, surface, STRING),
         REDUCT_SCHEMA_FIELD("renderer", induct_config_t, renderer, STRING),

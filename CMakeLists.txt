@@ -35,6 +35,7 @@ set(INDUCT_SOURCES
     src/window.c
     src/renderer_software.c
     src/renderer.c
+    src/test.c
     src/widget.c
     src/view.c
 )
@@ -83,6 +84,11 @@ if(INDUCT_USE_FUZZER AND NOT (WIN32 OR APPLE))
         -fsanitize=fuzzer-no-link,address,undefined
         -fno-omit-frame-pointer
         -g)
+endif()
+
+option(INDUCT_BUILD_TESTS "Compile the induct test suite into the module" OFF)
+if(INDUCT_BUILD_TESTS)
+    target_compile_definitions(induct PRIVATE INDUCT_TESTING)
 endif()
 
 if(NOT WIN32)

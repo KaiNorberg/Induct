@@ -871,3 +871,274 @@ void induct_format_layout(induct_widget_t* widget, double viewportWidth, double 
 
     induct_format_layout_flex(widget, now);
 }
+
+#ifdef INDUCT_TESTING
+
+#include <string.h>
+
+#include "test.h"
+
+static induct_widget_props_t induct_test_props(void)
+{
+    induct_widget_props_t props;
+    memset(&props, 0, sizeof(props));
+    props.display = INDUCT_DISPLAY_INITIAL;
+    props.alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
+    props.alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
+    props.alignSelf = INDUCT_ALIGN_SELF_INITIAL;
+    props.flexDirection = INDUCT_FLEX_DIRECTION_INITIAL;
+    props.flexWrap = INDUCT_FLEX_WRAP_INITIAL;
+    props.justifyContent = INDUCT_JUSTIFY_CONTENT_INITIAL;
+    props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
+    props.flexGrow = INDUCT_FLEX_GROW_INITIAL;
+    props.flexShrink = INDUCT_FLEX_SHRINK_INITIAL;
+    props.maxWidth = DBL_MAX;
+    props.maxHeight = DBL_MAX;
+    return props;
+}
+
+static induct_widget_t* induct_test_widget(reduct_t* reduct, induct_widget_t* parent, induct_widget_props_t props)
+{
+    induct_widget_t* widget = induct_widget_new(reduct, parent);
+    induct_widget_set_props(widget, &props, 0);
+    return widget;
+}
+
+INDUCT_TEST_DEFINE(layout_column_fixed)
+{
+    induct_widget_props_t props = induct_test_props();
+    props.flexDirection = INDUCT_FLEX_DIRECTION_COLUMN;
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, props);
+
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        props = induct_test_props();
+        props.flexBasis = 50.0;
+        induct_test_widget(inductTestReduct, root, props);
+    }
+
+    induct_format_layout(root, 200, 200, 0);
+
+    INDUCT_TEST_ASSERT_RECT(root->layout, 0, 0, 200, 200);
+    induct_widget_t* child = root->children;
+    INDUCT_TEST_ASSERT_RECT(child->layout, 0, 0, 200, 50);
+    child = child->sibling;
+    INDUCT_TEST_ASSERT_RECT(child->layout, 0, 50, 200, 100);
+    child = child->sibling;
+    INDUCT_TEST_ASSERT_RECT(child->layout, 0, 100, 200, 150);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_row_grow)
+{
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, induct_test_props());
+
+    induct_widget_props_t props = induct_test_props();
+    props.flexBasis = 50.0;
+    props.flexGrow = 1.0;
+    induct_widget_t* first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    props.flexGrow = 3.0;
+    induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+
+    INDUCT_TEST_ASSERT_RECT(root->layout, 0, 0, 200, 100);
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 75, 100);
+    INDUCT_TEST_ASSERT_RECT(second->layout, 75, 0, 200, 100);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_shrink)
+{
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, induct_test_props());
+
+    induct_widget_props_t props = induct_test_props();
+    props.flexBasis = 100.0;
+    induct_widget_t* first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 100.0;
+    induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 100, 100, 0);
+
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
+    INDUCT_TEST_ASSERT_RECT(second->layout, 50, 0, 100, 100);
+
+    induct_widget_free(root);
+
+    root = induct_test_widget(inductTestReduct, NULL, induct_test_props());
+
+    props = induct_test_props();
+    props.flexBasis = 100.0;
+    props.flexShrink = 1.0;
+    first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 100.0;
+    props.flexShrink = 3.0;
+    second = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 100, 100, 0);
+
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 75, 100);
+    INDUCT_TEST_ASSERT_RECT(second->layout, 75, 0, 100, 100);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_box_model)
+{
+    induct_widget_props_t props = induct_test_props();
+    props.paddingLeft = 10.0;
+    props.paddingTop = 10.0;
+    props.paddingRight = 10.0;
+    props.paddingBottom = 10.0;
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    props.paddingLeft = 10.0;
+    props.paddingRight = 10.0;
+    props.paddingTop = 5.0;
+    props.paddingBottom = 5.0;
+    props.borderWidthLeft = 2.0;
+    props.borderWidthRight = 2.0;
+    induct_widget_t* child = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 20.0;
+    induct_widget_t* grandChild = induct_test_widget(inductTestReduct, child, props);
+
+    induct_format_layout(root, 200, 200, 0);
+
+    INDUCT_TEST_ASSERT_RECT(root->layout, 0, 0, 200, 200);
+    INDUCT_TEST_ASSERT_RECT(child->layout, 10, 10, 84, 190);
+    INDUCT_TEST_ASSERT_RECT(grandChild->layout, 22, 15, 42, 185);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_justify_content)
+{
+    induct_widget_props_t props = induct_test_props();
+    props.justifyContent = INDUCT_JUSTIFY_CONTENT_CENTER;
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* child = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+    INDUCT_TEST_ASSERT_RECT(child->layout, 75, 0, 125, 100);
+    induct_widget_free(root);
+
+    props = induct_test_props();
+    props.justifyContent = INDUCT_JUSTIFY_CONTENT_FLEX_END;
+    root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    child = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+    INDUCT_TEST_ASSERT_RECT(child->layout, 150, 0, 200, 100);
+    induct_widget_free(root);
+
+    props = induct_test_props();
+    props.justifyContent = INDUCT_JUSTIFY_CONTENT_SPACE_BETWEEN;
+    root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
+    INDUCT_TEST_ASSERT_RECT(second->layout, 150, 0, 200, 100);
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_align_items)
+{
+    induct_widget_props_t props = induct_test_props();
+    props.alignItems = INDUCT_ALIGN_ITEMS_FLEX_START;
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    props.minHeight = 30.0;
+    induct_widget_t* first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    props.minHeight = 30.0;
+    props.alignSelf = INDUCT_ALIGN_SELF_CENTER;
+    induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 30);
+    INDUCT_TEST_ASSERT_RECT(second->layout, 50, 35, 100, 65);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_gap)
+{
+    induct_widget_props_t props = induct_test_props();
+    props.columnGap = 10.0;
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
+    INDUCT_TEST_ASSERT_RECT(second->layout, 60, 0, 110, 100);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_display_none)
+{
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, induct_test_props());
+
+    induct_widget_props_t props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* first = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    props.display = INDUCT_DISPLAY_NONE;
+    induct_widget_t* hidden = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* last = induct_test_widget(inductTestReduct, root, props);
+
+    induct_format_layout(root, 200, 100, 0);
+
+    INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
+    INDUCT_TEST_ASSERT_RECT(last->layout, 50, 0, 100, 100);
+    INDUCT_TEST_ASSERT_RECT(hidden->layout, 0, 0, 0, 0);
+
+    induct_widget_free(root);
+}
+
+#endif /* INDUCT_TESTING */
