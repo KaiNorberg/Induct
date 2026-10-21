@@ -50,7 +50,8 @@ void induct_renderer_free(induct_renderer_t* renderer)
     free(renderer);
 }
 
-static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now)
+static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now,
+    double offsetX, double offsetY)
 {
     induct_box_t box;
 
@@ -61,7 +62,9 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
     memcpy(box.borderWidth, props.borderWidth, sizeof(box.borderWidth));
     box.background = props.background;
 
-    induct_renderer_draw_box(renderer, widget->layout, &box);
+    const induct_rect_t layout = INDUCT_RECT_OFFSET(widget->layout, offsetX, offsetY);
+
+    induct_renderer_draw_box(renderer, layout, &box);
 
     if (widget->content != NULL && widget->ctx->font != NULL)
     {
@@ -73,10 +76,10 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
         const double textWidth = INDUCT_RECT_WIDTH(box);
         const double textHeight = metrics.ascent + metrics.descent;
 
-        const double left = widget->layout.left + props.borderWidthLeft + props.paddingLeft;
-        const double top = widget->layout.top + props.borderWidthTop + props.paddingTop;
-        const double right = widget->layout.right - props.borderWidthRight - props.paddingRight;
-        const double bottom = widget->layout.bottom - props.borderWidthBottom - props.paddingBottom;
+        const double left = layout.left + props.borderWidthLeft + props.paddingLeft;
+        const double top = layout.top + props.borderWidthTop + props.paddingTop;
+        const double right = layout.right - props.borderWidthRight - props.paddingRight;
+        const double bottom = layout.bottom - props.borderWidthBottom - props.paddingBottom;
         const double width = right > left ? right - left : 0.0;
         const double height = bottom > top ? bottom - top : 0.0;
 
@@ -118,11 +121,42 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
         induct_renderer_pop_clip(renderer);
     }
 
+    bool clipped = false;
+
     induct_widget_t* child = widget->children;
+    if (child != NULL && props.overflow == INDUCT_OVERFLOW_HIDDEN)
+    {
+        const induct_rect_t childClip =
+            INDUCT_RECT_FROM_CORNERS(layout.left + props.borderWidthLeft + props.paddingLeft,
+                layout.top + props.borderWidthTop + props.paddingTop,
+                layout.right - props.borderWidthRight - props.paddingRight,
+                layout.bottom - props.borderWidthBottom - props.paddingBottom);
+
+        if (INDUCT_RECT_VALID(childClip))
+        {
+            induct_renderer_push_clip(renderer, childClip);
+            clipped = true;
+        }
+    }
+
     while (child != NULL)
     {
-        induct_renderer_draw_widget_widget(renderer, child, now);
+        induct_widget_props_t childProps;
+        induct_widget_get_props(child, &childProps, now);
+
+        if (childProps.display == INDUCT_DISPLAY_NONE)
+        {
+            child = child->sibling;
+            continue;
+        }
+
+        induct_renderer_draw_widget_widget(renderer, child, now, offsetX - widget->scrollX, offsetY - widget->scrollY);
         child = child->sibling;
+    }
+
+    if (clipped)
+    {
+        induct_renderer_pop_clip(renderer);
     }
 
     widget->dirty = INDUCT_DIRTY_NONE;
@@ -136,7 +170,7 @@ bool induct_renderer_draw_widget(induct_renderer_t* renderer, induct_widget_t* w
         return false;
     }
 
-    induct_renderer_draw_widget_widget(renderer, widget, now);
+    induct_renderer_draw_widget_widget(renderer, widget, now, 0.0, 0.0);
     return true;
 }
 

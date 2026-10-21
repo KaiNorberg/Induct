@@ -86,6 +86,43 @@ typedef enum induct_window_event_type
 } induct_window_event_type_t;
 
 /**
+ * @brief Keyboard keys.
+ * @enum induct_key_t
+ *
+ * Platform independent key identifiers. Printable ASCII keys (letters, digits and punctuation) are
+ * identified by their ASCII code point, while non-printable keys are assigned values from 128 and up.
+ */
+typedef enum induct_key
+{
+    INDUCT_KEY_NONE = 0,
+    INDUCT_KEY_BACKSPACE = 128, ///< The backspace key.
+    INDUCT_KEY_TAB,             ///< The tab key.
+    INDUCT_KEY_ENTER,           ///< The enter/return key.
+    INDUCT_KEY_ESCAPE,          ///< The escape key.
+    INDUCT_KEY_HOME,            ///< The home key.
+    INDUCT_KEY_LEFT,            ///< The left arrow key.
+    INDUCT_KEY_UP,              ///< The up arrow key.
+    INDUCT_KEY_RIGHT,           ///< The right arrow key.
+    INDUCT_KEY_DOWN,            ///< The down arrow key.
+    INDUCT_KEY_PAGE_UP,         ///< The page up key.
+    INDUCT_KEY_PAGE_DOWN,       ///< The page down key.
+    INDUCT_KEY_END,             ///< The end key.
+    INDUCT_KEY_DELETE,          ///< The delete key.
+    INDUCT_KEY_F1,              ///< The F1 key.
+    INDUCT_KEY_F2,              ///< The F2 key.
+    INDUCT_KEY_F3,              ///< The F3 key.
+    INDUCT_KEY_F4,              ///< The F4 key.
+    INDUCT_KEY_F5,              ///< The F5 key.
+    INDUCT_KEY_F6,              ///< The F6 key.
+    INDUCT_KEY_F7,              ///< The F7 key.
+    INDUCT_KEY_F8,              ///< The F8 key.
+    INDUCT_KEY_F9,              ///< The F9 key.
+    INDUCT_KEY_F10,             ///< The F10 key.
+    INDUCT_KEY_F11,             ///< The F11 key.
+    INDUCT_KEY_F12,             ///< The F12 key.
+} induct_key_t;
+
+/**
  * @brief Discrete input event produced by the platform.
  * @struct induct_window_event_t
  */
@@ -108,14 +145,16 @@ typedef struct induct_window_event
         struct
         {
             bool pressed;
-            uint32_t keysym;
+            induct_key_t key; ///< Platform independent key identifier.
             induct_window_modifiers_t modifiers;
+            char text[8];        ///< The printable UTF-8 text the key press produced.
+            uint32_t textLength; ///< The length of the text in bytes.
         } key;
         struct
         {
             double x;
             double y;
-            double z;
+            double z; ///< Vertical scroll delta, positive scrolls towards the end of the content.
         } wheel;
     };
 } induct_window_event_t;

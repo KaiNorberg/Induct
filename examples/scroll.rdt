@@ -1,0 +1,58 @@
+(def induct (import "style/default.rdt"))
+
+(def config (merge induct.default-config (
+    ("surface"  "window")
+    ("renderer" "software")
+    ("title"    "Scroll")
+    ("width"    300)
+    ("height"   400)
+    ("font"     "/usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf")
+)))
+
+(def state (
+    ("items" (list
+        "alpha" "bravo" "charlie" "delta" "echo" "foxtrot" "golf" "hotel"
+        "india" "juliett" "kilo" "lima" "mike" "november" "oscar" "papa"
+        "quebec" "romeo" "sierra" "tango" "uniform" "victor" "whiskey"
+        "x-ray" "yankee" "zulu"
+    ))
+))
+
+(def item (lambda (state label)
+    (def id (concat "item-" label))
+    (induct.text
+        ("id"       id)
+        ("content"  label)
+        ("background"
+            (match state.ui-hover-id
+                (id induct.base03)
+                induct.base02
+            )
+        )
+        ("font-size" 24)
+        ("padding"   (list 12 8 12 8))
+    )
+))
+
+(def view (lambda (state)
+    (induct.vstack
+        (induct.text
+            ("id"        "header")
+            ("content"   "Scroll with the wheel")
+            ("font-size" 20)
+            ("background" induct.base00)
+        )
+        (list
+            ("id"        "scroll-area")
+            ("overflow"  "hidden")
+            ("flex-direction" "column")
+            ("flex-grow" 1)
+            ("background" induct.base01)
+            ("children" (map state.items (lambda (label)
+                (item state label)
+            )))
+        )
+    )
+))
+
+(induct.app config state view)

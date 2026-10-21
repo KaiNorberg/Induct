@@ -320,10 +320,77 @@ static void induct_window_push_key(induct_window_t* window, XKeyEvent* key, bool
         return;
     }
 
+    induct_key_t keyId = INDUCT_KEY_NONE;
+
+    // Printable ASCII keys map directly to their code point.
+    if (keysym >= XK_space && keysym <= XK_asciitilde)
+    {
+        // Normalize to lowercase to keep the identifier stable.
+        keyId = (induct_key_t)(keysym | 0x20);
+    }
+    else
+    {
+        switch (keysym)
+        {
+        case XK_BackSpace:
+            keyId = INDUCT_KEY_BACKSPACE;
+            break;
+        case XK_Tab:
+            keyId = INDUCT_KEY_TAB;
+            break;
+        case XK_Return:
+            keyId = INDUCT_KEY_ENTER;
+            break;
+        case XK_Escape:
+            keyId = INDUCT_KEY_ESCAPE;
+            break;
+        case XK_Home:
+            keyId = INDUCT_KEY_HOME;
+            break;
+        case XK_Left:
+            keyId = INDUCT_KEY_LEFT;
+            break;
+        case XK_Up:
+            keyId = INDUCT_KEY_UP;
+            break;
+        case XK_Right:
+            keyId = INDUCT_KEY_RIGHT;
+            break;
+        case XK_Down:
+            keyId = INDUCT_KEY_DOWN;
+            break;
+        case XK_Prior:
+            keyId = INDUCT_KEY_PAGE_UP;
+            break;
+        case XK_Next:
+            keyId = INDUCT_KEY_PAGE_DOWN;
+            break;
+        case XK_End:
+            keyId = INDUCT_KEY_END;
+            break;
+        case XK_Delete:
+            keyId = INDUCT_KEY_DELETE;
+            break;
+        default:
+        {
+            if (keysym >= XK_F1 && keysym <= XK_F12)
+            {
+                keyId = (induct_key_t)(INDUCT_KEY_F1 + (keysym - XK_F1));
+            }
+            break;
+        }
+        }
+    }
+
+    if (keyId == INDUCT_KEY_NONE)
+    {
+        return;
+    }
+
     induct_window_event_t event = {0};
     event.type = INDUCT_WINDOW_EVENT_KEY;
     event.key.pressed = pressed;
-    event.key.keysym = (uint32_t)keysym;
+    event.key.key = keyId;
     if (key->state & ShiftMask)
     {
         event.key.modifiers |= INDUCT_WINDOW_MODIFIER_SHIFT;
@@ -339,6 +406,17 @@ static void induct_window_push_key(induct_window_t* window, XKeyEvent* key, bool
     if (key->state & Mod4Mask)
     {
         event.key.modifiers |= INDUCT_WINDOW_MODIFIER_SUPER;
+    }
+
+    if (pressed)
+    {
+        char buffer[8];
+        int length = XLookupString(key, buffer, sizeof(buffer), NULL, NULL);
+        if (length > 0 && (unsigned int)length <= sizeof(event.key.text))
+        {
+            memcpy(event.key.text, buffer, (size_t)length);
+            event.key.textLength = (uint32_t)length;
+        }
     }
 
     induct_window_push_event(window, &event);
@@ -459,7 +537,7 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
                 wheel.type = INDUCT_WINDOW_EVENT_WHEEL;
                 wheel.wheel.x = (double)event.xbutton.x;
                 wheel.wheel.y = (double)event.xbutton.y;
-                wheel.wheel.z = event.xbutton.button == Button4 ? 1.0 : -1.0;
+                wheel.wheel.z = event.xbutton.button == Button5 ? 1.0 : -1.0;
                 induct_window_push_event(window, &wheel);
                 break;
             }

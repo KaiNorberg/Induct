@@ -115,6 +115,7 @@ static const induct_widget_field_t fields[] = {
     INDUCT_WIDGET_FIELD(minHeight, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(maxHeight, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(display, INDUCT_WIDGET_FIELD_DISCRETE, true),
+    INDUCT_WIDGET_FIELD(overflow, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(alignContent, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(alignItems, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(alignSelf, INDUCT_WIDGET_FIELD_DISCRETE, false),
@@ -378,6 +379,8 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         widget->ctx->spaceAround = reduct_atom_lookup(reduct, "space-around", 12, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->stretch = reduct_atom_lookup(reduct, "stretch", 7, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->none = reduct_atom_lookup(reduct, "none", 4, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->visible = reduct_atom_lookup(reduct, "visible", 7, REDUCT_ATOM_LOOKUP_QUOTED);
+        widget->ctx->hidden = reduct_atom_lookup(reduct, "hidden", 6, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->flex = reduct_atom_lookup(reduct, "flex", 4, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->grid = reduct_atom_lookup(reduct, "grid", 4, REDUCT_ATOM_LOOKUP_QUOTED);
         widget->ctx->widget = reduct_atom_lookup(reduct, "widget", 6, REDUCT_ATOM_LOOKUP_QUOTED);
@@ -401,6 +404,8 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         reduct_atom_retain(reduct, widget->ctx->spaceAround);
         reduct_atom_retain(reduct, widget->ctx->stretch);
         reduct_atom_retain(reduct, widget->ctx->none);
+        reduct_atom_retain(reduct, widget->ctx->visible);
+        reduct_atom_retain(reduct, widget->ctx->hidden);
         reduct_atom_retain(reduct, widget->ctx->flex);
         reduct_atom_retain(reduct, widget->ctx->grid);
         reduct_atom_retain(reduct, widget->ctx->widget);
@@ -486,6 +491,8 @@ void induct_widget_free(induct_widget_t* widget)
     reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceAround);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->stretch);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->none);
+    reduct_atom_release(widget->ctx->reduct, widget->ctx->visible);
+    reduct_atom_release(widget->ctx->reduct, widget->ctx->hidden);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->flex);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->grid);
     reduct_atom_release(widget->ctx->reduct, widget->ctx->widget);
@@ -700,6 +707,26 @@ induct_widget_t* induct_widget_hit_test(induct_widget_t* widget, double x, doubl
         return NULL;
     }
 
+    if (widget->animTarget.overflow == INDUCT_OVERFLOW_HIDDEN)
+    {
+        const double contentLeft =
+            widget->layout.left + widget->animTarget.borderWidthLeft + widget->animTarget.paddingLeft;
+        const double contentTop =
+            widget->layout.top + widget->animTarget.borderWidthTop + widget->animTarget.paddingTop;
+        const double contentRight =
+            widget->layout.right - widget->animTarget.borderWidthRight - widget->animTarget.paddingRight;
+        const double contentBottom =
+            widget->layout.bottom - widget->animTarget.borderWidthBottom - widget->animTarget.paddingBottom;
+
+        if (x < contentLeft || x >= contentRight || y < contentTop || y >= contentBottom)
+        {
+            return widget;
+        }
+    }
+
+    x += widget->scrollX;
+    y += widget->scrollY;
+
     for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
     {
         induct_widget_t* hit = induct_widget_hit_test(child, x, y);
@@ -846,6 +873,32 @@ INDUCT_TEST_DEFINE(widget_hit_test)
     INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 125, 25) == root);
     INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 300, 300) == NULL);
     INDUCT_TEST_ASSERT(induct_widget_hit_test(NULL, 0, 0) == NULL);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(widget_hit_test_scrolled)
+{
+    induct_widget_t* root = induct_widget_new(inductTestReduct, NULL);
+    induct_widget_t* container = induct_widget_new(inductTestReduct, root);
+    induct_widget_t* child = induct_widget_new(inductTestReduct, container);
+
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    container->layout = INDUCT_RECT(0, 0, 200, 100);
+    container->animTarget.overflow = INDUCT_OVERFLOW_HIDDEN;
+    child->layout = INDUCT_RECT(0, 0, 200, 300);
+
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 100, 50) == child);
+
+    container->scrollY = 50.0;
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 100, 50) == child);
+
+    induct_widget_t* below = induct_widget_new(inductTestReduct, container);
+    below->layout = INDUCT_RECT(0, 250, 200, 300);
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 100, 50) == child);
+
+    container->scrollY = 260.0;
+    INDUCT_TEST_ASSERT(induct_widget_hit_test(root, 100, 50) == below);
 
     induct_widget_free(root);
 }

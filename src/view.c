@@ -11,6 +11,9 @@ typedef struct induct_widget_raw
     reduct_atom_t* id;
     reduct_atom_t* content;
     reduct_atom_t* display;
+    reduct_atom_t* overflow;
+    reduct_atom_t* visible;
+    reduct_atom_t* hidden;
     reduct_atom_t* alignContent;
     reduct_atom_t* alignItems;
     reduct_atom_t* alignSelf;
@@ -34,6 +37,7 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD("max-height", induct_widget_raw_t, props.maxHeight, FLOAT),
         REDUCT_SCHEMA_FIELD_ARRAY("height", induct_widget_raw_t, props.height, FLOAT),
         REDUCT_SCHEMA_FIELD("display", induct_widget_raw_t, display, ATOM),
+        REDUCT_SCHEMA_FIELD("overflow", induct_widget_raw_t, overflow, ATOM),
         REDUCT_SCHEMA_FIELD("align-content", induct_widget_raw_t, alignContent, ATOM),
         REDUCT_SCHEMA_FIELD("align-items", induct_widget_raw_t, alignItems, ATOM),
         REDUCT_SCHEMA_FIELD("align-self", induct_widget_raw_t, alignSelf, ATOM),
@@ -174,6 +178,19 @@ static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_
     else if (raw->display != NULL)
     {
         REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'display'");
+    }
+
+    if (raw->overflow == ctx->visible)
+    {
+        raw->props.overflow = INDUCT_OVERFLOW_VISIBLE;
+    }
+    else if (raw->overflow == ctx->hidden)
+    {
+        raw->props.overflow = INDUCT_OVERFLOW_HIDDEN;
+    }
+    else if (raw->overflow != NULL)
+    {
+        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'overflow'");
     }
 
     if (raw->flexDirection == ctx->row)
@@ -621,9 +638,7 @@ static reduct_handle_t induct_view_invoke(reduct_t* reduct, induct_widget_t* roo
         input = reduct_merge(reduct, 2, argv);
     }
 
-    printf("INVOKE: handler callable=%d\n", (int)REDUCT_HANDLE_IS_CALLABLE(reduct, handler));
     reduct_handle_t result = reduct_eval_call(reduct, handler, 1, &input);
-    printf("INVOKE: returned type=%s\n", REDUCT_HANDLE_GET_TYPE_STRING(result));
 
     return result;
 }
@@ -633,6 +648,7 @@ static reduct_handle_t induct_view_dispatch_handler(reduct_t* reduct, induct_wid
 {
     reduct_handle_t next = induct_view_invoke(reduct, root, handler, state, payload);
 
+    REDUCT_HANDLE_RETAIN(reduct, next);
     REDUCT_HANDLE_RELEASE(reduct, state);
 
     return next;
@@ -652,6 +668,118 @@ static reduct_handle_t induct_view_click_payload(reduct_t* reduct, uint32_t butt
 static reduct_handle_t induct_view_empty_payload(reduct_t* reduct)
 {
     return REDUCT_HANDLE_CREATE_LIST(reduct, 0);
+}
+
+static reduct_handle_t induct_view_key_payload(reduct_t* reduct, const induct_window_event_t* event)
+{
+    reduct_handle_t text = REDUCT_HANDLE_NIL(reduct);
+    if (event->key.textLength > 0)
+    {
+        text = REDUCT_HANDLE_CREATE_STRING(reduct, event->key.text);
+    }
+
+    return REDUCT_HANDLE_CREATE_ALIST(reduct, 3, "ui-key", REDUCT_HANDLE_FROM_NUMBER((double)event->key.key), "ui-text",
+        text, "ui-modifiers", REDUCT_HANDLE_FROM_NUMBER((double)event->key.modifiers));
+}
+
+static size_t induct_view_collect_focusable(induct_widget_t* widget, induct_widget_t** out, size_t* count)
+{
+    size_t total = 0;
+
+    if (widget->animTarget.focusable)
+    {
+        if (out != NULL)
+        {
+            out[*count] = widget;
+        }
+        (*count)++;
+        total++;
+    }
+
+    for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
+    {
+        total += induct_view_collect_focusable(child, out, count);
+    }
+
+    return total;
+}
+
+static induct_widget_t* induct_view_next_focusable(induct_widget_t* root, induct_widget_t* current, bool reverse)
+{
+    size_t count = 0;
+    size_t total = induct_view_collect_focusable(root, NULL, &count);
+    if (total == 0)
+    {
+        return NULL;
+    }
+
+    induct_widget_t** focusables = malloc(total * sizeof(induct_widget_t*));
+    if (focusables == NULL)
+    {
+        return NULL;
+    }
+
+    count = 0;
+    induct_view_collect_focusable(root, focusables, &count);
+
+    induct_widget_t* next = NULL;
+    if (current == NULL)
+    {
+        next = reverse ? focusables[total - 1] : focusables[0];
+    }
+    else
+    {
+        for (size_t i = 0; i < total; i++)
+        {
+            if (focusables[i] == current)
+            {
+                next = reverse ? focusables[(i + total - 1) % total] : focusables[(i + 1) % total];
+                break;
+            }
+        }
+    }
+
+    free(focusables);
+    return next;
+}
+
+static bool induct_view_scroll(induct_widget_t* root, double x, double y, double delta)
+{
+    induct_widget_t* target = induct_widget_hit_test(root, x, y);
+    if (target == NULL)
+    {
+        return false;
+    }
+
+    for (induct_widget_t* current = target; current != NULL; current = current->parent)
+    {
+        if (current->animTarget.overflow != INDUCT_OVERFLOW_HIDDEN)
+        {
+            continue;
+        }
+
+        // The content extent is relative to the content box, the scrollable range is the amount by which
+        // the content exceeds the viewport of the content box.
+        double viewport = INDUCT_RECT_HEIGHT(current->layout) - current->animTarget.borderWidthTop -
+            current->animTarget.borderWidthBottom - current->animTarget.paddingTop - current->animTarget.paddingBottom;
+        double range = current->contentHeight - viewport;
+        if (range <= 0.0)
+        {
+            continue;
+        }
+
+        double offset = REDUCT_CLAMP(current->scrollY + delta, 0.0, range);
+        if (offset != current->scrollY)
+        {
+            current->scrollY = offset;
+            induct_widget_mark_dirty(current, INDUCT_DIRTY_RENDER);
+            return true;
+        }
+
+        return false;
+    }
+
+    return false;
 }
 
 reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, const induct_window_event_t* events,
@@ -694,8 +822,6 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
         }
         case INDUCT_WINDOW_EVENT_BUTTON:
         {
-            printf("BUTTON event: x=%f y=%f button=%u pressed=%d\n", event->button.x, event->button.y,
-                event->button.button, (int)event->button.pressed);
             ctx->mouseX = event->button.x;
             ctx->mouseY = event->button.y;
 
@@ -808,7 +934,60 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
             break;
         }
         case INDUCT_WINDOW_EVENT_KEY:
+        {
+            if (ctx->focused == NULL)
+            {
+                break;
+            }
+
+            size_t keyOffset = event->key.pressed ? offsetof(induct_widget_handlers_t, onKeyDown)
+                                                  : offsetof(induct_widget_handlers_t, onKeyUp);
+            reduct_handle_t keyHandler = induct_view_find_handler(reduct, ctx->focused, keyOffset);
+            if (!REDUCT_HANDLE_IS_NIL(keyHandler))
+            {
+                state = induct_view_dispatch_handler(reduct, root, keyHandler, state,
+                    induct_view_key_payload(reduct, event));
+                changed = true;
+                break;
+            }
+
+            if (event->key.key == INDUCT_KEY_TAB && !event->key.pressed)
+            {
+                induct_widget_t* next = induct_view_next_focusable(root, ctx->focused,
+                    (event->key.modifiers & INDUCT_WINDOW_MODIFIER_SHIFT) != 0);
+                if (next != NULL && next != ctx->focused)
+                {
+                    reduct_handle_t blur =
+                        induct_view_find_handler(reduct, ctx->focused, offsetof(induct_widget_handlers_t, onBlur));
+                    if (!REDUCT_HANDLE_IS_NIL(blur))
+                    {
+                        state =
+                            induct_view_dispatch_handler(reduct, root, blur, state, induct_view_empty_payload(reduct));
+                    }
+
+                    ctx->focused = next;
+
+                    reduct_handle_t focusHandler =
+                        induct_view_find_handler(reduct, next, offsetof(induct_widget_handlers_t, onFocus));
+                    if (!REDUCT_HANDLE_IS_NIL(focusHandler))
+                    {
+                        state = induct_view_dispatch_handler(reduct, root, focusHandler, state,
+                            induct_view_empty_payload(reduct));
+                    }
+
+                    changed = true;
+                }
+            }
+            break;
+        }
         case INDUCT_WINDOW_EVENT_WHEEL:
+        {
+            if (induct_view_scroll(root, event->wheel.x, event->wheel.y, event->wheel.z * 50.0))
+            {
+                changed = true;
+            }
+            break;
+        }
         case INDUCT_WINDOW_EVENT_ENTER:
         case INDUCT_WINDOW_EVENT_LEAVE:
         case INDUCT_WINDOW_EVENT_NONE:
@@ -1175,4 +1354,101 @@ INDUCT_TEST_DEFINE(view_dispatch_hover_and_focus)
     induct_widget_free(root);
 }
 
-#endif /* INDUCT_TESTING */
+INDUCT_TEST_DEFINE(view_dispatch_key_and_tab)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* first = induct_widget_new(reduct, root);
+    induct_widget_t* second = induct_widget_new(reduct, root);
+    first->animTarget.focusable = true;
+    second->animTarget.focusable = true;
+
+    induct_widget_handlers_t handlers = {0};
+    handlers.onKeyDown = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onKeyUp = REDUCT_HANDLE_NIL(reduct);
+    handlers.onClick = REDUCT_HANDLE_NIL(reduct);
+    handlers.onPress = REDUCT_HANDLE_NIL(reduct);
+    handlers.onRelease = REDUCT_HANDLE_NIL(reduct);
+    handlers.onDrag = REDUCT_HANDLE_NIL(reduct);
+    handlers.onEnter = REDUCT_HANDLE_NIL(reduct);
+    handlers.onLeave = REDUCT_HANDLE_NIL(reduct);
+    handlers.onFocus = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onBlur = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    induct_widget_set_handlers(first, &handlers);
+    induct_widget_set_handlers(second, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+
+    induct_window_event_t key = {0};
+    key.type = INDUCT_WINDOW_EVENT_KEY;
+    key.key.key = (induct_key_t)'a';
+    key.key.pressed = true;
+    key.key.text[0] = 'a';
+    key.key.textLength = 1;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 0);
+
+    root->ctx->focused = first;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
+
+    induct_window_event_t tab = {0};
+    tab.type = INDUCT_WINDOW_EVENT_KEY;
+    tab.key.key = INDUCT_KEY_TAB;
+    tab.key.pressed = false;
+    induct_view_dispatch(reduct, root, &tab, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT(root->ctx->focused == second);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 3);
+
+    tab.key.modifiers = INDUCT_WINDOW_MODIFIER_SHIFT;
+    induct_view_dispatch(reduct, root, &tab, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT(root->ctx->focused == first);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_wheel_scroll)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* container = induct_widget_new(reduct, root);
+    induct_widget_t* child = induct_widget_new(reduct, container);
+
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    container->layout = INDUCT_RECT(0, 0, 200, 100);
+    container->animTarget.overflow = INDUCT_OVERFLOW_HIDDEN;
+    container->contentHeight = 300.0;
+    child->layout = INDUCT_RECT(0, 0, 200, 300);
+
+    induct_window_event_t wheel = {0};
+    wheel.type = INDUCT_WINDOW_EVENT_WHEEL;
+    wheel.wheel.x = 100.0;
+    wheel.wheel.y = 50.0;
+    wheel.wheel.z = 1.0;
+
+    induct_view_dispatch(reduct, root, &wheel, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT_NEAR(container->scrollY, 50.0, 0.000001);
+
+    for (int i = 0; i < 10; i++)
+    {
+        induct_view_dispatch(reduct, root, &wheel, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    }
+    INDUCT_TEST_ASSERT_NEAR(container->scrollY, 200.0, 0.000001);
+
+    wheel.wheel.z = -1.0;
+    for (int i = 0; i < 10; i++)
+    {
+        induct_view_dispatch(reduct, root, &wheel, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    }
+    INDUCT_TEST_ASSERT_NEAR(container->scrollY, 0.0, 0.000001);
+
+    container->contentHeight = 50.0;
+    induct_view_dispatch(reduct, root, &wheel, 1, REDUCT_HANDLE_NIL(reduct), 0);
+    INDUCT_TEST_ASSERT_NEAR(container->scrollY, 0.0, 0.000001);
+
+    induct_widget_free(root);
+}
+
+#endif

@@ -17,6 +17,7 @@ typedef struct induct_flex_item
     induct_widget_t* widget;
     induct_widget_props_t props;
     double basis;
+    double contentMain;
     double hypotheticalMain;
     double targetMain;
     double hypotheticalCross;
@@ -398,7 +399,12 @@ static void induct_format_resolve_flexible_lengths(induct_flex_item_t* items, ui
                 unclamped = item->basis - ratio * fabs(freeSpace);
             }
 
-            item->targetMain = REDUCT_CLAMP(unclamped, (item->minMain > 0.0) ? item->minMain : 0.0, item->maxMain);
+            double minMain = (item->minMain > 0.0) ? item->minMain : 0.0;
+            if (!grow && item->contentMain > minMain)
+            {
+                minMain = item->contentMain;
+            }
+            item->targetMain = REDUCT_CLAMP(unclamped, minMain, item->maxMain);
             item->minViolated = item->targetMain > unclamped;
             item->maxViolated = item->targetMain < unclamped;
             totalViolation += item->targetMain - unclamped;
@@ -468,6 +474,8 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
     }
     if (count == 0)
     {
+        widget->contentWidth = 0.0;
+        widget->contentHeight = 0.0;
         return;
     }
 
@@ -509,6 +517,12 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
 
         item->basis = (item->props.flexBasis >= 0.0) ? item->props.flexBasis
                                                      : induct_format_intrinsic_size(child, axis.horizontal, now);
+
+        // @see [https://www.w3.org/TR/css-flexbox-1/#min-size-auto](W3 CSS Flexbox 1 - Automatic Minimum Size of Flex
+        // Items)
+        item->contentMain = (item->props.overflow == INDUCT_OVERFLOW_HIDDEN)
+            ? 0.0
+            : induct_format_intrinsic_size(child, axis.horizontal, now);
 
         item->hypotheticalMain = REDUCT_CLAMP(item->basis, item->minMain, item->maxMain);
         if (item->hypotheticalMain < 0.0)
@@ -809,6 +823,31 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
             offset += outerMain + mainGap + spacing;
         }
     }
+
+    // Record the extent of the content, relative to the origin of the content box, for scroll containers.
+    double maxRight = 0.0;
+    double maxBottom = 0.0;
+    for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
+    {
+        induct_widget_props_t childProps;
+        induct_widget_get_props(child, &childProps, now);
+        if (childProps.display == INDUCT_DISPLAY_NONE)
+        {
+            continue;
+        }
+
+        if (child->layout.right - contentLeft > maxRight)
+        {
+            maxRight = child->layout.right - contentLeft;
+        }
+        if (child->layout.bottom - contentTop > maxBottom)
+        {
+            maxBottom = child->layout.bottom - contentTop;
+        }
+    }
+
+    widget->contentWidth = maxRight;
+    widget->contentHeight = maxBottom;
 
     free(lines);
     free(items);

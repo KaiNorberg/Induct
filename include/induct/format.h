@@ -104,6 +104,19 @@ typedef enum induct_display
 } induct_display_t;
 
 /**
+ * @brief Overflow modes for widgets.
+ * @enum induct_overflow_t
+
+ * @see [https://www.w3.org/TR/css-overflow-3](W3 CSS Overflow 3)
+ */
+typedef enum induct_overflow
+{
+    INDUCT_OVERFLOW_VISIBLE,
+    INDUCT_OVERFLOW_HIDDEN,
+    INDUCT_OVERFLOW_INITIAL = INDUCT_OVERFLOW_VISIBLE,
+} induct_overflow_t;
+
+/**
  * @brief Flex direction for flexbox layout.
  * @enum induct_flex_direction_t
  *

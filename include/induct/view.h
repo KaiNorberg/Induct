@@ -428,7 +428,14 @@
  *
  * Whether the widget may receive keyboard focus. Clicking a widget, or one of its descendants,
  * focuses the nearest self-or-ancestor with a `focusable` value of `true`.
- *
+ * 
+ * ## overflow
+ * 
+ * - **Value:** atom
+ * - **Values:** `visible`, `hidden`
+ * - **Initial:** `visible`
+ * - **Required:** No
+ * 
  * @{
  */
 

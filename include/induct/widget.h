@@ -131,6 +131,7 @@ typedef struct
         double height[2];
     };
     induct_display_t display;
+    induct_overflow_t overflow;
     induct_align_content_t alignContent;
     induct_align_items_t alignItems;
     induct_align_self_t alignSelf;
@@ -257,6 +258,8 @@ typedef struct induct_widget_ctx
     reduct_atom_t* spaceAround;
     reduct_atom_t* stretch;
     reduct_atom_t* none;
+    reduct_atom_t* visible;
+    reduct_atom_t* hidden;
     reduct_atom_t* flex;
     reduct_atom_t* grid;
     reduct_atom_t* widget;
@@ -318,6 +321,10 @@ typedef struct induct_widget
     double intrinsicWidth;  ///< Cached intrinsic width, valid while `INDUCT_DIRTY_MEASURE_WIDTH` is clear.
     double intrinsicHeight; ///< Cached intrinsic height, valid while `INDUCT_DIRTY_MEASURE_HEIGHT` is clear.
     induct_widget_condition_t condition;
+    double scrollX;       ///< Horizontal scroll offset in pixels, owned by the view layer.
+    double scrollY;       ///< Vertical scroll offset in pixels, owned by the view layer.
+    double contentWidth;  ///< The extent of the content, computed by the formatter.
+    double contentHeight; ///< The extent of the content, computed by the formatter.
     induct_widget_props_t animTarget;
     induct_widget_props_t animFrom;
     uint64_t animStart;
