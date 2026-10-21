@@ -24,12 +24,13 @@
         ("id"       id)
         ("content"  label)
         ("background"
-            (match state.ui-hover-id
+            (match state.ui-focus-id
                 (id induct.base03)
                 induct.base02
             )
         )
         ("font-size" 24)
+        ("focusable" true)
         ("padding"   (list 12 8 12 8))
     )
 ))

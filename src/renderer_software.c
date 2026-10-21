@@ -531,22 +531,202 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
         }
     }
 
-    induct_rect_difference_t diff;
+    // Only pixels within the corner squares need the rounded corner SDF, the safe rect interior has
+    // already been filled above, and the straight bands in between are drawn analytically further down.
+    induct_rect_t pixelParts[4];
+    uint32_t pixelPartCount;
+
     if (safeValid)
     {
-        induct_rect_difference(&diff, clipped, safeRect);
+        pixelParts[0] =
+            INDUCT_RECT_INTERSECTION(clipped, INDUCT_RECT_FROM_CORNERS(left, top, safeRect.left, safeRect.top));
+        pixelParts[1] = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(safeRect.right, top, right, safeRect.top));
+        pixelParts[2] = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(left, safeRect.bottom, safeRect.left, bottom));
+        pixelParts[3] = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.bottom, right, bottom));
+        pixelPartCount = 4;
+
+        // Top band.
+        const induct_rect_t topBand = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(safeRect.left, top, safeRect.right, safeRect.top));
+        if (INDUCT_RECT_VALID(topBand))
+        {
+            for (int32_t y = (int32_t)topBand.top; y < (int32_t)topBand.bottom; y++)
+            {
+                induct_pixel_t* row = target->pixels + y * target->width;
+                const double py = (double)y + 0.5;
+                const double alphaInner = INDUCT_SOFTWARE_COVERAGE(iTop - py);
+
+                if (alphaInner >= 1.0)
+                {
+                    if (box->background.a == 0xFF)
+                    {
+                        induct_software_memset_pixel(row + (int32_t)topBand.left, box->background,
+                            (size_t)((int32_t)topBand.right - (int32_t)topBand.left));
+                    }
+                    else
+                    {
+                        for (int32_t x = (int32_t)topBand.left; x < (int32_t)topBand.right; x++)
+                        {
+                            row[x] = INDUCT_PIXEL_BLEND(row[x], box->background);
+                        }
+                    }
+                }
+                else
+                {
+                    for (int32_t x = (int32_t)topBand.left; x < (int32_t)topBand.right; x++)
+                    {
+                        const double px = (double)x + 0.5;
+                        const induct_pixel_t bc =
+                            induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
+
+                        if (alphaInner <= 0.0)
+                        {
+                            row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
+                        }
+                        else
+                        {
+                            row[x] =
+                                INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom band.
+        const induct_rect_t bottomBand = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(safeRect.left, safeRect.bottom, safeRect.right, bottom));
+        if (INDUCT_RECT_VALID(bottomBand))
+        {
+            for (int32_t y = (int32_t)bottomBand.top; y < (int32_t)bottomBand.bottom; y++)
+            {
+                induct_pixel_t* row = target->pixels + y * target->width;
+                const double py = (double)y + 0.5;
+                const double alphaInner = INDUCT_SOFTWARE_COVERAGE(py - iBottom);
+
+                if (alphaInner >= 1.0)
+                {
+                    if (box->background.a == 0xFF)
+                    {
+                        induct_software_memset_pixel(row + (int32_t)bottomBand.left, box->background,
+                            (size_t)((int32_t)bottomBand.right - (int32_t)bottomBand.left));
+                    }
+                    else
+                    {
+                        for (int32_t x = (int32_t)bottomBand.left; x < (int32_t)bottomBand.right; x++)
+                        {
+                            row[x] = INDUCT_PIXEL_BLEND(row[x], box->background);
+                        }
+                    }
+                }
+                else
+                {
+                    for (int32_t x = (int32_t)bottomBand.left; x < (int32_t)bottomBand.right; x++)
+                    {
+                        const double px = (double)x + 0.5;
+                        const induct_pixel_t bc =
+                            induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
+
+                        if (alphaInner <= 0.0)
+                        {
+                            row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
+                        }
+                        else
+                        {
+                            row[x] =
+                                INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Left band.
+        const induct_rect_t leftBand = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(left, safeRect.top, safeRect.left, safeRect.bottom));
+        if (INDUCT_RECT_VALID(leftBand))
+        {
+            for (int32_t y = (int32_t)leftBand.top; y < (int32_t)leftBand.bottom; y++)
+            {
+                induct_pixel_t* row = target->pixels + y * target->width;
+                const double py = (double)y + 0.5;
+
+                for (int32_t x = (int32_t)leftBand.left; x < (int32_t)leftBand.right; x++)
+                {
+                    const double px = (double)x + 0.5;
+                    const double alphaInner = INDUCT_SOFTWARE_COVERAGE(iLeft - px);
+
+                    if (alphaInner >= 1.0)
+                    {
+                        row[x] = (box->background.a == 0xFF) ? box->background
+                                                            : INDUCT_PIXEL_BLEND(row[x], box->background);
+                        continue;
+                    }
+
+                    const induct_pixel_t bc = induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
+
+                    if (alphaInner <= 0.0)
+                    {
+                        row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
+                    }
+                    else
+                    {
+                        row[x] = INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
+                    }
+                }
+            }
+        }
+
+        // Right band.
+        const induct_rect_t rightBand = INDUCT_RECT_INTERSECTION(clipped,
+            INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.top, right, safeRect.bottom));
+        if (INDUCT_RECT_VALID(rightBand))
+        {
+            for (int32_t y = (int32_t)rightBand.top; y < (int32_t)rightBand.bottom; y++)
+            {
+                induct_pixel_t* row = target->pixels + y * target->width;
+                const double py = (double)y + 0.5;
+
+                for (int32_t x = (int32_t)rightBand.left; x < (int32_t)rightBand.right; x++)
+                {
+                    const double px = (double)x + 0.5;
+                    const double alphaInner = INDUCT_SOFTWARE_COVERAGE(px - iRight);
+
+                    if (alphaInner >= 1.0)
+                    {
+                        row[x] = (box->background.a == 0xFF) ? box->background
+                                                            : INDUCT_PIXEL_BLEND(row[x], box->background);
+                        continue;
+                    }
+
+                    const induct_pixel_t bc = induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
+
+                    if (alphaInner <= 0.0)
+                    {
+                        row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
+                    }
+                    else
+                    {
+                        row[x] = INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
+                    }
+                }
+            }
+        }
     }
     else
     {
-        diff.count = 1;
-        diff.rects[0] = clipped;
+        pixelParts[0] = clipped;
+        pixelPartCount = 1;
     }
 
     if (!hasBorder)
     {
-        for (uint32_t i = 0; i < diff.count; i++)
+        for (uint32_t i = 0; i < pixelPartCount; i++)
         {
-            induct_rect_t part = diff.rects[i];
+            induct_rect_t part = pixelParts[i];
             for (int32_t y = (int32_t)part.top; y < (int32_t)part.bottom; y++)
             {
                 induct_pixel_t* row = target->pixels + y * target->width;
@@ -571,9 +751,9 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
     }
     else if (!hasInner)
     {
-        for (uint32_t i = 0; i < diff.count; i++)
+        for (uint32_t i = 0; i < pixelPartCount; i++)
         {
-            induct_rect_t part = diff.rects[i];
+            induct_rect_t part = pixelParts[i];
             for (int32_t y = (int32_t)part.top; y < (int32_t)part.bottom; y++)
             {
                 induct_pixel_t* row = target->pixels + y * target->width;
@@ -598,9 +778,9 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
     }
     else
     {
-        for (uint32_t i = 0; i < diff.count; i++)
+        for (uint32_t i = 0; i < pixelPartCount; i++)
         {
-            induct_rect_t part = diff.rects[i];
+            induct_rect_t part = pixelParts[i];
             for (int32_t y = (int32_t)part.top; y < (int32_t)part.bottom; y++)
             {
                 induct_pixel_t* row = target->pixels + y * target->width;
@@ -724,6 +904,62 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
     const induct_filter_t filter = induct_software_get_filter(software);
     const int32_t textureWidth = (int32_t)texture->width;
     const int32_t textureHeight = (int32_t)texture->height;
+
+    if (scaleX == 1.0 && scaleY == 1.0)
+    {
+        const double offsetU = visible.left - clipped.left;
+        const double offsetV = visible.top - clipped.top;
+
+        if (offsetU == floor(offsetU) && offsetV == floor(offsetV))
+        {
+            const int32_t offsetX = (int32_t)offsetU;
+            const int32_t offsetY = (int32_t)offsetV;
+
+            for (int32_t y = (int32_t)clipped.top; y < (int32_t)clipped.bottom; y++)
+            {
+                induct_pixel_t* row = target->pixels + y * target->width;
+
+                int32_t sy = offsetY + y;
+                if (sy < 0)
+                {
+                    sy = 0;
+                }
+                else if (sy >= textureHeight)
+                {
+                    sy = textureHeight - 1;
+                }
+
+                const induct_pixel_t* sourceRow = texture->pixels + (size_t)sy * textureWidth;
+
+                for (int32_t x = (int32_t)clipped.left; x < (int32_t)clipped.right; x++)
+                {
+                    int32_t sx = offsetX + x;
+                    if (sx < 0)
+                    {
+                        sx = 0;
+                    }
+                    else if (sx >= textureWidth)
+                    {
+                        sx = textureWidth - 1;
+                    }
+
+                    induct_pixel_t sample = sourceRow[sx];
+
+                    if (!untinted)
+                    {
+                        sample.r = (uint8_t)(((uint16_t)sample.r * tint.r + 127) / 255);
+                        sample.g = (uint8_t)(((uint16_t)sample.g * tint.g + 127) / 255);
+                        sample.b = (uint8_t)(((uint16_t)sample.b * tint.b + 127) / 255);
+                        sample.a = (uint8_t)(((uint16_t)sample.a * tint.a + 127) / 255);
+                    }
+
+                    row[x] = blendNone ? sample : INDUCT_PIXEL_BLEND(row[x], sample);
+                }
+            }
+
+            return;
+        }
+    }
 
     for (int32_t y = (int32_t)clipped.top; y < (int32_t)clipped.bottom; y++)
     {
