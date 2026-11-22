@@ -244,10 +244,7 @@ static void induct_format_clear(induct_widget_t* widget)
 {
     assert(widget != NULL);
 
-    widget->layout.left = 0.0;
-    widget->layout.top = 0.0;
-    widget->layout.right = 0.0;
-    widget->layout.bottom = 0.0;
+    widget->layout = INDUCT_RECT_EMPTY;
 
     for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
     {
@@ -542,6 +539,8 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
     }
     if (itemCount == 0)
     {
+        widget->contentWidth = 0.0;
+        widget->contentHeight = 0.0;
         free(items);
         return;
     }
@@ -549,6 +548,7 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
     induct_flex_line_t* lines = malloc(itemCount * sizeof(induct_flex_line_t));
     if (lines == NULL)
     {
+        free(items);
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
 

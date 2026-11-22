@@ -7,8 +7,9 @@
 #include <stdint.h>
 
 /**
+ * @file region.h
  * @brief Region definitions
- * @defgroup comp_libinduct_region Region
+ * @defgroup region Region
  *
  * A region is a collection of rectangles that represent a non-rectangular area.
  *
@@ -48,7 +49,7 @@ static inline void induct_region_add(induct_region_t* region, induct_rect_t rect
     }
 
     induct_rect_t newRect = rect;
-    for (uint64_t i = 0; i < region->count; i++)
+    for (uint32_t i = 0; i < region->count; i++)
     {
         if (INDUCT_RECT_OVERLAP_STRICT(region->rects[i], rect))
         {
@@ -67,7 +68,7 @@ static inline void induct_region_add(induct_region_t* region, induct_rect_t rect
     else
     {
         induct_rect_t mergedRect = region->rects[0];
-        for (uint64_t i = 1; i < region->count; i++)
+        for (uint32_t i = 1; i < region->count; i++)
         {
             mergedRect = INDUCT_RECT_UNION(mergedRect, region->rects[i]);
         }
@@ -86,7 +87,7 @@ static inline void induct_region_add(induct_region_t* region, induct_rect_t rect
 static inline void induct_region_subtract(induct_region_t* region, induct_rect_t subRect)
 {
     induct_region_t result = INDUCT_REGION();
-    for (uint64_t i = 0; i < region->count; i++)
+    for (uint32_t i = 0; i < region->count; i++)
     {
         induct_rect_difference_t diff;
         induct_rect_difference(&diff, region->rects[i], subRect);
@@ -98,5 +99,7 @@ static inline void induct_region_subtract(induct_region_t* region, induct_rect_t
 
     *region = result;
 }
+
+/** @} */
 
 #endif

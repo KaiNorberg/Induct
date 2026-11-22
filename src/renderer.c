@@ -1,5 +1,5 @@
-#include "induct/rect.h"
 #include <induct/font.h>
+#include <induct/rect.h>
 #include <induct/renderer.h>
 #include <induct/widget.h>
 
@@ -16,7 +16,7 @@ void induct_renderer_register(induct_renderer_backend_t* backend)
 {
     if (backendCount >= INDUCT_RENDERER_MAX_BACKEND)
     {
-        printf("maximum backend count reached");
+        fprintf(stderr, "induct: maximum renderer backend count reached\n");
         abort();
     }
 
@@ -38,20 +38,11 @@ induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name
 
 void induct_renderer_free(induct_renderer_t* renderer)
 {
-    for (uint32_t i = 0; i < backendCount; i++)
-    {
-        if (renderer->backend == &backends[i])
-        {
-            backends[i].destroy_instance(renderer);
-            return;
-        }
-    }
-
-    free(renderer);
+    renderer->backend->destroy_instance(renderer);
 }
 
-static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now,
-    double offsetX, double offsetY)
+static void induct_renderer_draw_widget_recursive(induct_renderer_t* renderer, induct_widget_t* widget,
+    uint64_t now, double offsetX, double offsetY)
 {
     induct_box_t box;
 
@@ -71,9 +62,10 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
         induct_font_metrics_t metrics;
         induct_font_get_metrics(widget->ctx->font, props.fontSize, &metrics);
 
-        induct_rect_t box;
-        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, widget->content->length, &box);
-        const double textWidth = INDUCT_RECT_WIDTH(box);
+        induct_rect_t textBox;
+        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, widget->content->length,
+            &textBox);
+        const double textWidth = INDUCT_RECT_WIDTH(textBox);
         const double textHeight = metrics.ascent + metrics.descent;
 
         const double left = layout.left + props.borderWidthLeft + props.paddingLeft;
@@ -150,7 +142,8 @@ static void induct_renderer_draw_widget_widget(induct_renderer_t* renderer, indu
             continue;
         }
 
-        induct_renderer_draw_widget_widget(renderer, child, now, offsetX - widget->scrollX, offsetY - widget->scrollY);
+        induct_renderer_draw_widget_recursive(renderer, child, now, offsetX - widget->scrollX,
+            offsetY - widget->scrollY);
         child = child->sibling;
     }
 
@@ -170,7 +163,7 @@ bool induct_renderer_draw_widget(induct_renderer_t* renderer, induct_widget_t* w
         return false;
     }
 
-    induct_renderer_draw_widget_widget(renderer, widget, now, 0.0, 0.0);
+    induct_renderer_draw_widget_recursive(renderer, widget, now, 0.0, 0.0);
     return true;
 }
 
@@ -184,7 +177,7 @@ void induct_renderer_draw_text(induct_renderer_t* renderer, induct_font_t* font,
 
     double pen = 0;
     const char* c = string;
-    while ((size_t)c - (size_t)string < length)
+    while ((size_t)(c - string) < length)
     {
         uint32_t codepointLength = 0;
         const uint32_t codepoint = induct_font_decode_utf8(c, &codepointLength);

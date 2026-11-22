@@ -255,16 +255,7 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
     child->ctx = parent->ctx;
     child->dirty = INDUCT_DIRTY_ALL;
 
-    child->handlers.onClick = REDUCT_HANDLE_NIL(reduct);
-    child->handlers.onPress = child->handlers.onClick;
-    child->handlers.onRelease = child->handlers.onClick;
-    child->handlers.onDrag = child->handlers.onClick;
-    child->handlers.onEnter = child->handlers.onClick;
-    child->handlers.onLeave = child->handlers.onClick;
-    child->handlers.onFocus = child->handlers.onClick;
-    child->handlers.onBlur = child->handlers.onClick;
-    child->handlers.onKeyDown = child->handlers.onClick;
-    child->handlers.onKeyUp = child->handlers.onClick;
+    induct_widget_handlers_clear(reduct, &child->handlers);
 
     if (parent->childrenTail == NULL)
     {
@@ -305,7 +296,7 @@ void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags)
     }
 }
 
-static inline void induct_widget_free_child(induct_widget_t* child)
+static inline void induct_widget_unlink(induct_widget_t* child)
 {
     induct_widget_t* current = child->parent->children;
     induct_widget_t* prev = NULL;
@@ -361,77 +352,7 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
     widget->ctx->lastModel = REDUCT_HANDLE_NIL(reduct);
     widget->dirty = INDUCT_DIRTY_ALL;
 
-    reduct_error_t error = REDUCT_ERROR();
-    REDUCT_ERROR_TRY(reduct, &error)
-    {
-        widget->ctx->row = reduct_atom_lookup(reduct, "row", 3, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->rowReverse = reduct_atom_lookup(reduct, "row-reverse", 11, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->column = reduct_atom_lookup(reduct, "column", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->columnReverse = reduct_atom_lookup(reduct, "column-reverse", 14, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->nowrap = reduct_atom_lookup(reduct, "nowrap", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->wrap = reduct_atom_lookup(reduct, "wrap", 4, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->wrapReverse = reduct_atom_lookup(reduct, "wrap-reverse", 12, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->flexStart = reduct_atom_lookup(reduct, "flex-start", 10, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->flexEnd = reduct_atom_lookup(reduct, "flex-end", 8, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->center = reduct_atom_lookup(reduct, "center", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->baseline = reduct_atom_lookup(reduct, "baseline", 8, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->spaceBetween = reduct_atom_lookup(reduct, "space-between", 13, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->spaceAround = reduct_atom_lookup(reduct, "space-around", 12, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->stretch = reduct_atom_lookup(reduct, "stretch", 7, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->none = reduct_atom_lookup(reduct, "none", 4, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->visible = reduct_atom_lookup(reduct, "visible", 7, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->hidden = reduct_atom_lookup(reduct, "hidden", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->flex = reduct_atom_lookup(reduct, "flex", 4, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->grid = reduct_atom_lookup(reduct, "grid", 4, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->widget = reduct_atom_lookup(reduct, "widget", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->linear = reduct_atom_lookup(reduct, "linear", 6, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->easeIn = reduct_atom_lookup(reduct, "ease-in", 7, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->easeOut = reduct_atom_lookup(reduct, "ease-out", 8, REDUCT_ATOM_LOOKUP_QUOTED);
-        widget->ctx->easeInOut = reduct_atom_lookup(reduct, "ease-in-out", 11, REDUCT_ATOM_LOOKUP_QUOTED);
-
-        reduct_atom_retain(reduct, widget->ctx->row);
-        reduct_atom_retain(reduct, widget->ctx->rowReverse);
-        reduct_atom_retain(reduct, widget->ctx->column);
-        reduct_atom_retain(reduct, widget->ctx->columnReverse);
-        reduct_atom_retain(reduct, widget->ctx->nowrap);
-        reduct_atom_retain(reduct, widget->ctx->wrap);
-        reduct_atom_retain(reduct, widget->ctx->wrapReverse);
-        reduct_atom_retain(reduct, widget->ctx->flexStart);
-        reduct_atom_retain(reduct, widget->ctx->flexEnd);
-        reduct_atom_retain(reduct, widget->ctx->center);
-        reduct_atom_retain(reduct, widget->ctx->baseline);
-        reduct_atom_retain(reduct, widget->ctx->spaceBetween);
-        reduct_atom_retain(reduct, widget->ctx->spaceAround);
-        reduct_atom_retain(reduct, widget->ctx->stretch);
-        reduct_atom_retain(reduct, widget->ctx->none);
-        reduct_atom_retain(reduct, widget->ctx->visible);
-        reduct_atom_retain(reduct, widget->ctx->hidden);
-        reduct_atom_retain(reduct, widget->ctx->flex);
-        reduct_atom_retain(reduct, widget->ctx->grid);
-        reduct_atom_retain(reduct, widget->ctx->widget);
-        reduct_atom_retain(reduct, widget->ctx->linear);
-        reduct_atom_retain(reduct, widget->ctx->easeIn);
-        reduct_atom_retain(reduct, widget->ctx->easeOut);
-        reduct_atom_retain(reduct, widget->ctx->easeInOut);
-
-        widget->handlers.onClick = REDUCT_HANDLE_NIL(reduct);
-        widget->handlers.onPress = widget->handlers.onClick;
-        widget->handlers.onRelease = widget->handlers.onClick;
-        widget->handlers.onDrag = widget->handlers.onClick;
-        widget->handlers.onEnter = widget->handlers.onClick;
-        widget->handlers.onLeave = widget->handlers.onClick;
-        widget->handlers.onFocus = widget->handlers.onClick;
-        widget->handlers.onBlur = widget->handlers.onClick;
-        widget->handlers.onKeyDown = widget->handlers.onClick;
-        widget->handlers.onKeyUp = widget->handlers.onClick;
-    }
-
-    if (!REDUCT_ERROR_SUCCESS(&error))
-    {
-        free(widget->ctx);
-        free(widget);
-        REDUCT_ERROR_RETHROW(reduct, &error);
-    }
+    induct_widget_handlers_clear(reduct, &widget->handlers);
 
     return widget;
 }
@@ -452,6 +373,10 @@ void induct_widget_free(induct_widget_t* widget)
     {
         widget->ctx->hovered = NULL;
     }
+    if (widget->ctx->prevHovered == widget)
+    {
+        widget->ctx->prevHovered = NULL;
+    }
     if (widget->ctx->active == widget)
     {
         widget->ctx->active = NULL;
@@ -459,6 +384,10 @@ void induct_widget_free(induct_widget_t* widget)
     if (widget->ctx->focused == widget)
     {
         widget->ctx->focused = NULL;
+    }
+    if (widget->ctx->lastClickTarget == widget)
+    {
+        widget->ctx->lastClickTarget = NULL;
     }
 
     induct_widget_t* child = widget->children;
@@ -471,39 +400,14 @@ void induct_widget_free(induct_widget_t* widget)
 
     if (widget->parent != NULL)
     {
-        induct_widget_free_child(widget);
+        induct_widget_unlink(widget);
         free(widget);
         return;
     }
 
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->row);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->rowReverse);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->column);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->columnReverse);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->nowrap);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->wrap);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->wrapReverse);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->flexStart);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->flexEnd);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->center);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->baseline);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceBetween);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->spaceAround);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->stretch);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->none);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->visible);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->hidden);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->flex);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->grid);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->widget);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->linear);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->easeIn);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->easeOut);
-    reduct_atom_release(widget->ctx->reduct, widget->ctx->easeInOut);
-
     if (!REDUCT_HANDLE_IS_NIL(widget->ctx->lastModel))
     {
-        REDUCT_HANDLE_RELEASE(reduct, widget->ctx->lastModel);
+        REDUCT_HANDLE_RELEASE(widget->ctx->reduct, widget->ctx->lastModel);
     }
 
     free(widget->ctx);
@@ -538,12 +442,15 @@ void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out
 
 void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id)
 {
-    if (widget == NULL)
+    if (widget == NULL || widget->id == id)
     {
         return;
     }
 
+    reduct_atom_t* old = widget->id;
     widget->id = id;
+    reduct_atom_retain(widget->ctx->reduct, id);
+    reduct_atom_release(widget->ctx->reduct, old);
 }
 
 void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content)
@@ -561,6 +468,17 @@ void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content)
     widget->content = content;
 
     induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
+}
+
+void induct_widget_handlers_clear(reduct_t* reduct, induct_widget_handlers_t* handlers)
+{
+    assert(handlers != NULL);
+
+    reduct_handle_t nil = REDUCT_HANDLE_NIL(reduct);
+    for (size_t i = 0; i < sizeof(induct_widget_handlers_t) / sizeof(reduct_handle_t); i++)
+    {
+        ((reduct_handle_t*)handlers)[i] = nil;
+    }
 }
 
 void induct_widget_set_handlers(induct_widget_t* widget, const induct_widget_handlers_t* handlers)

@@ -27,7 +27,7 @@ void induct_test_register(const char* name, induct_test_func_t func)
 {
     if (inductTestCount >= INDUCT_TEST_MAX)
     {
-        fprintf(stderr, "induct: test registry: to many tests\n");
+        fprintf(stderr, "induct: test registry: too many tests\n");
         abort();
     }
     inductTestEntries[inductTestCount].name = name;

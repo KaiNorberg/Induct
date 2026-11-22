@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
@@ -113,7 +114,6 @@ typedef struct induct_software_texture
     induct_pixel_t* pixels;
     uint32_t width;
     uint32_t height;
-    uint32_t stride;
 } induct_software_texture_t;
 
 typedef struct induct_software
@@ -131,7 +131,8 @@ typedef struct induct_software
     induct_software_texture_t textures[INDUCT_SOFTWARE_MAX_TEXTURES];
 } induct_software_t;
 
-induct_renderer_t* induct_software_create_instance(induct_window_t* window, struct induct_renderer_backend* backend)
+static induct_renderer_t* induct_software_create_instance(induct_window_t* window,
+    struct induct_renderer_backend* backend)
 {
     induct_software_t* renderer = calloc(1, sizeof(induct_software_t));
     if (renderer == NULL)
@@ -178,10 +179,12 @@ static induct_texture_t induct_software_create_texture(induct_renderer_t* render
         REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "maximum texture count reached");
     }
 
+    const size_t pixelCount = (size_t)width * (size_t)height;
+
     induct_software_texture_t* texture = &software->textures[textureId];
     texture->width = width;
     texture->height = height;
-    texture->pixels = malloc(width * height * sizeof(induct_pixel_t));
+    texture->pixels = malloc(pixelCount * sizeof(induct_pixel_t));
     if (texture->pixels == NULL)
     {
         REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "out of memory");
@@ -189,11 +192,11 @@ static induct_texture_t induct_software_create_texture(induct_renderer_t* render
 
     if (pixels != NULL)
     {
-        memcpy(texture->pixels, pixels, width * height * sizeof(induct_pixel_t));
+        memcpy(texture->pixels, pixels, pixelCount * sizeof(induct_pixel_t));
     }
     else
     {
-        memset(texture->pixels, 0, width * height * sizeof(induct_pixel_t));
+        memset(texture->pixels, 0, pixelCount * sizeof(induct_pixel_t));
     }
 
     return textureId;
@@ -327,7 +330,7 @@ static void induct_software_blit_to_window(induct_renderer_t* renderer, induct_t
     }
 
     induct_software_texture_t* tex = &software->textures[textureId];
-    return induct_window_blit(software->window, tex->pixels, src, dest);
+    induct_window_blit(software->window, tex->pixels, src, dest);
 }
 
 static void induct_software_end_frame(induct_renderer_t* renderer)
@@ -417,16 +420,96 @@ static void induct_software_draw_rect_border(induct_renderer_t* renderer, induct
 
     rect = induct_software_snap_rect(rect);
 
-    induct_rect_t top = INDUCT_RECT(rect.left, rect.top, rect.right, rect.top + thickness);
-    induct_rect_t bottom = INDUCT_RECT(rect.left, rect.bottom - thickness, rect.right, rect.bottom);
-    induct_rect_t left = INDUCT_RECT(rect.left, rect.top + thickness, rect.left + thickness, rect.bottom - thickness);
-    induct_rect_t right =
-        INDUCT_RECT(rect.right - thickness, rect.top + thickness, rect.right, rect.bottom - thickness);
+    const induct_rect_t top = INDUCT_RECT_FROM_CORNERS(rect.left, rect.top, rect.right, rect.top + thickness);
+    const induct_rect_t bottom = INDUCT_RECT_FROM_CORNERS(rect.left, rect.bottom - thickness, rect.right, rect.bottom);
+    const induct_rect_t left =
+        INDUCT_RECT_FROM_CORNERS(rect.left, rect.top + thickness, rect.left + thickness, rect.bottom - thickness);
+    const induct_rect_t right =
+        INDUCT_RECT_FROM_CORNERS(rect.right - thickness, rect.top + thickness, rect.right, rect.bottom - thickness);
 
     induct_software_draw_rect(renderer, top, color);
     induct_software_draw_rect(renderer, bottom, color);
     induct_software_draw_rect(renderer, left, color);
     induct_software_draw_rect(renderer, right, color);
+}
+
+typedef enum
+{
+    INDUCT_SOFTWARE_EDGE_TOP,
+    INDUCT_SOFTWARE_EDGE_BOTTOM,
+    INDUCT_SOFTWARE_EDGE_LEFT,
+    INDUCT_SOFTWARE_EDGE_RIGHT,
+} induct_software_edge_t;
+
+static void induct_software_draw_box_band(induct_software_texture_t* target, const induct_box_t* box,
+    induct_rect_t band, double cx, double cy, double invHw, double invHh, induct_software_edge_t edge, double iLeft,
+    double iTop, double iRight, double iBottom)
+{
+    if (!INDUCT_RECT_VALID(band))
+    {
+        return;
+    }
+
+    for (int32_t y = (int32_t)band.top; y < (int32_t)band.bottom; y++)
+    {
+        induct_pixel_t* row = target->pixels + y * target->width;
+        const double py = (double)y + 0.5;
+
+        double rowAlpha = -1.0;
+        if (edge == INDUCT_SOFTWARE_EDGE_TOP)
+        {
+            rowAlpha = INDUCT_SOFTWARE_COVERAGE(iTop - py);
+        }
+        else if (edge == INDUCT_SOFTWARE_EDGE_BOTTOM)
+        {
+            rowAlpha = INDUCT_SOFTWARE_COVERAGE(py - iBottom);
+        }
+
+        if (rowAlpha >= 1.0)
+        {
+            if (box->background.a == 0xFF)
+            {
+                induct_software_memset_pixel(row + (int32_t)band.left, box->background,
+                    (size_t)((int32_t)band.right - (int32_t)band.left));
+            }
+            else
+            {
+                for (int32_t x = (int32_t)band.left; x < (int32_t)band.right; x++)
+                {
+                    row[x] = INDUCT_PIXEL_BLEND(row[x], box->background);
+                }
+            }
+            continue;
+        }
+
+        for (int32_t x = (int32_t)band.left; x < (int32_t)band.right; x++)
+        {
+            const double px = (double)x + 0.5;
+
+            double alphaInner = rowAlpha;
+            if (alphaInner < 0.0)
+            {
+                alphaInner = (edge == INDUCT_SOFTWARE_EDGE_LEFT) ? INDUCT_SOFTWARE_COVERAGE(iLeft - px)
+                                                                 : INDUCT_SOFTWARE_COVERAGE(px - iRight);
+            }
+
+            if (alphaInner >= 1.0)
+            {
+                row[x] = (box->background.a == 0xFF) ? box->background : INDUCT_PIXEL_BLEND(row[x], box->background);
+                continue;
+            }
+
+            const induct_pixel_t bc = induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
+            if (alphaInner <= 0.0)
+            {
+                row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
+            }
+            else
+            {
+                row[x] = INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
+            }
+        }
+    }
 }
 
 static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t rect, const induct_box_t* box)
@@ -548,173 +631,22 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
             INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.bottom, right, bottom));
         pixelPartCount = 4;
 
-        // Top band.
-        const induct_rect_t topBand = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(safeRect.left, top, safeRect.right, safeRect.top));
-        if (INDUCT_RECT_VALID(topBand))
-        {
-            for (int32_t y = (int32_t)topBand.top; y < (int32_t)topBand.bottom; y++)
-            {
-                induct_pixel_t* row = target->pixels + y * target->width;
-                const double py = (double)y + 0.5;
-                const double alphaInner = INDUCT_SOFTWARE_COVERAGE(iTop - py);
-
-                if (alphaInner >= 1.0)
-                {
-                    if (box->background.a == 0xFF)
-                    {
-                        induct_software_memset_pixel(row + (int32_t)topBand.left, box->background,
-                            (size_t)((int32_t)topBand.right - (int32_t)topBand.left));
-                    }
-                    else
-                    {
-                        for (int32_t x = (int32_t)topBand.left; x < (int32_t)topBand.right; x++)
-                        {
-                            row[x] = INDUCT_PIXEL_BLEND(row[x], box->background);
-                        }
-                    }
-                }
-                else
-                {
-                    for (int32_t x = (int32_t)topBand.left; x < (int32_t)topBand.right; x++)
-                    {
-                        const double px = (double)x + 0.5;
-                        const induct_pixel_t bc =
-                            induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
-
-                        if (alphaInner <= 0.0)
-                        {
-                            row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
-                        }
-                        else
-                        {
-                            row[x] =
-                                INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom band.
-        const induct_rect_t bottomBand = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(safeRect.left, safeRect.bottom, safeRect.right, bottom));
-        if (INDUCT_RECT_VALID(bottomBand))
-        {
-            for (int32_t y = (int32_t)bottomBand.top; y < (int32_t)bottomBand.bottom; y++)
-            {
-                induct_pixel_t* row = target->pixels + y * target->width;
-                const double py = (double)y + 0.5;
-                const double alphaInner = INDUCT_SOFTWARE_COVERAGE(py - iBottom);
-
-                if (alphaInner >= 1.0)
-                {
-                    if (box->background.a == 0xFF)
-                    {
-                        induct_software_memset_pixel(row + (int32_t)bottomBand.left, box->background,
-                            (size_t)((int32_t)bottomBand.right - (int32_t)bottomBand.left));
-                    }
-                    else
-                    {
-                        for (int32_t x = (int32_t)bottomBand.left; x < (int32_t)bottomBand.right; x++)
-                        {
-                            row[x] = INDUCT_PIXEL_BLEND(row[x], box->background);
-                        }
-                    }
-                }
-                else
-                {
-                    for (int32_t x = (int32_t)bottomBand.left; x < (int32_t)bottomBand.right; x++)
-                    {
-                        const double px = (double)x + 0.5;
-                        const induct_pixel_t bc =
-                            induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
-
-                        if (alphaInner <= 0.0)
-                        {
-                            row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
-                        }
-                        else
-                        {
-                            row[x] =
-                                INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
-                        }
-                    }
-                }
-            }
-        }
-
-        // Left band.
-        const induct_rect_t leftBand = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(left, safeRect.top, safeRect.left, safeRect.bottom));
-        if (INDUCT_RECT_VALID(leftBand))
-        {
-            for (int32_t y = (int32_t)leftBand.top; y < (int32_t)leftBand.bottom; y++)
-            {
-                induct_pixel_t* row = target->pixels + y * target->width;
-                const double py = (double)y + 0.5;
-
-                for (int32_t x = (int32_t)leftBand.left; x < (int32_t)leftBand.right; x++)
-                {
-                    const double px = (double)x + 0.5;
-                    const double alphaInner = INDUCT_SOFTWARE_COVERAGE(iLeft - px);
-
-                    if (alphaInner >= 1.0)
-                    {
-                        row[x] = (box->background.a == 0xFF) ? box->background
-                                                            : INDUCT_PIXEL_BLEND(row[x], box->background);
-                        continue;
-                    }
-
-                    const induct_pixel_t bc = induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
-
-                    if (alphaInner <= 0.0)
-                    {
-                        row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
-                    }
-                    else
-                    {
-                        row[x] = INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
-                    }
-                }
-            }
-        }
-
-        // Right band.
-        const induct_rect_t rightBand = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.top, right, safeRect.bottom));
-        if (INDUCT_RECT_VALID(rightBand))
-        {
-            for (int32_t y = (int32_t)rightBand.top; y < (int32_t)rightBand.bottom; y++)
-            {
-                induct_pixel_t* row = target->pixels + y * target->width;
-                const double py = (double)y + 0.5;
-
-                for (int32_t x = (int32_t)rightBand.left; x < (int32_t)rightBand.right; x++)
-                {
-                    const double px = (double)x + 0.5;
-                    const double alphaInner = INDUCT_SOFTWARE_COVERAGE(px - iRight);
-
-                    if (alphaInner >= 1.0)
-                    {
-                        row[x] = (box->background.a == 0xFF) ? box->background
-                                                            : INDUCT_PIXEL_BLEND(row[x], box->background);
-                        continue;
-                    }
-
-                    const induct_pixel_t bc = induct_software_border_color_at(box, px, py, cx, cy, invHw, invHh);
-
-                    if (alphaInner <= 0.0)
-                    {
-                        row[x] = INDUCT_PIXEL_BLEND(row[x], bc);
-                    }
-                    else
-                    {
-                        row[x] = INDUCT_PIXEL_BLEND(row[x], INDUCT_PIXEL_LERP(bc, box->background, alphaInner));
-                    }
-                }
-            }
-        }
+        induct_software_draw_box_band(target, box,
+            INDUCT_RECT_INTERSECTION(clipped,
+                INDUCT_RECT_FROM_CORNERS(safeRect.left, top, safeRect.right, safeRect.top)),
+            cx, cy, invHw, invHh, INDUCT_SOFTWARE_EDGE_TOP, iLeft, iTop, iRight, iBottom);
+        induct_software_draw_box_band(target, box,
+            INDUCT_RECT_INTERSECTION(clipped,
+                INDUCT_RECT_FROM_CORNERS(safeRect.left, safeRect.bottom, safeRect.right, bottom)),
+            cx, cy, invHw, invHh, INDUCT_SOFTWARE_EDGE_BOTTOM, iLeft, iTop, iRight, iBottom);
+        induct_software_draw_box_band(target, box,
+            INDUCT_RECT_INTERSECTION(clipped,
+                INDUCT_RECT_FROM_CORNERS(left, safeRect.top, safeRect.left, safeRect.bottom)),
+            cx, cy, invHw, invHh, INDUCT_SOFTWARE_EDGE_LEFT, iLeft, iTop, iRight, iBottom);
+        induct_software_draw_box_band(target, box,
+            INDUCT_RECT_INTERSECTION(clipped,
+                INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.top, right, safeRect.bottom)),
+            cx, cy, invHw, invHh, INDUCT_SOFTWARE_EDGE_RIGHT, iLeft, iTop, iRight, iBottom);
     }
     else
     {
@@ -809,6 +741,20 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
             }
         }
     }
+}
+
+static inline int32_t induct_software_clamp_coord(int32_t value, int32_t max)
+{
+    return value < 0 ? 0 : (value >= max ? max - 1 : value);
+}
+
+static inline induct_pixel_t induct_software_apply_tint(induct_pixel_t pixel, induct_pixel_t tint)
+{
+    pixel.r = (uint8_t)(((uint16_t)pixel.r * tint.r + 127) / 255);
+    pixel.g = (uint8_t)(((uint16_t)pixel.g * tint.g + 127) / 255);
+    pixel.b = (uint8_t)(((uint16_t)pixel.b * tint.b + 127) / 255);
+    pixel.a = (uint8_t)(((uint16_t)pixel.a * tint.a + 127) / 255);
+    return pixel;
 }
 
 static void induct_software_update_texture(induct_renderer_t* renderer, induct_texture_t textureId, induct_rect_t rect,
@@ -919,38 +865,17 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
             {
                 induct_pixel_t* row = target->pixels + y * target->width;
 
-                int32_t sy = offsetY + y;
-                if (sy < 0)
-                {
-                    sy = 0;
-                }
-                else if (sy >= textureHeight)
-                {
-                    sy = textureHeight - 1;
-                }
-
+                const int32_t sy = induct_software_clamp_coord(offsetY + y, textureHeight);
                 const induct_pixel_t* sourceRow = texture->pixels + (size_t)sy * textureWidth;
 
                 for (int32_t x = (int32_t)clipped.left; x < (int32_t)clipped.right; x++)
                 {
-                    int32_t sx = offsetX + x;
-                    if (sx < 0)
-                    {
-                        sx = 0;
-                    }
-                    else if (sx >= textureWidth)
-                    {
-                        sx = textureWidth - 1;
-                    }
+                    const int32_t sx = induct_software_clamp_coord(offsetX + x, textureWidth);
 
                     induct_pixel_t sample = sourceRow[sx];
-
                     if (!untinted)
                     {
-                        sample.r = (uint8_t)(((uint16_t)sample.r * tint.r + 127) / 255);
-                        sample.g = (uint8_t)(((uint16_t)sample.g * tint.g + 127) / 255);
-                        sample.b = (uint8_t)(((uint16_t)sample.b * tint.b + 127) / 255);
-                        sample.a = (uint8_t)(((uint16_t)sample.a * tint.a + 127) / 255);
+                        sample = induct_software_apply_tint(sample, tint);
                     }
 
                     row[x] = blendNone ? sample : INDUCT_PIXEL_BLEND(row[x], sample);
@@ -973,24 +898,8 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
             induct_pixel_t sample;
             if (filter == INDUCT_FILTER_NEAREST)
             {
-                int32_t sx = (int32_t)floor(u);
-                int32_t sy = (int32_t)floor(v);
-                if (sx < 0)
-                {
-                    sx = 0;
-                }
-                if (sx >= textureWidth)
-                {
-                    sx = textureWidth - 1;
-                }
-                if (sy < 0)
-                {
-                    sy = 0;
-                }
-                if (sy >= textureHeight)
-                {
-                    sy = textureHeight - 1;
-                }
+                const int32_t sx = induct_software_clamp_coord((int32_t)floor(u), textureWidth);
+                const int32_t sy = induct_software_clamp_coord((int32_t)floor(v), textureHeight);
                 sample = texture->pixels[sy * textureWidth + sx];
             }
             else
@@ -1004,10 +913,10 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
                 const int32_t x1 = x0 + 1;
                 const int32_t y1 = y0 + 1;
 
-                const int32_t cx0 = x0 < 0 ? 0 : (x0 >= textureWidth ? textureWidth - 1 : x0);
-                const int32_t cx1 = x1 < 0 ? 0 : (x1 >= textureWidth ? textureWidth - 1 : x1);
-                const int32_t cy0 = y0 < 0 ? 0 : (y0 >= textureHeight ? textureHeight - 1 : y0);
-                const int32_t cy1 = y1 < 0 ? 0 : (y1 >= textureHeight ? textureHeight - 1 : y1);
+                const int32_t cx0 = induct_software_clamp_coord(x0, textureWidth);
+                const int32_t cx1 = induct_software_clamp_coord(x1, textureWidth);
+                const int32_t cy0 = induct_software_clamp_coord(y0, textureHeight);
+                const int32_t cy1 = induct_software_clamp_coord(y1, textureHeight);
 
                 sample = INDUCT_PIXEL_LERP(INDUCT_PIXEL_LERP(texture->pixels[cy0 * textureWidth + cx0],
                                                texture->pixels[cy0 * textureWidth + cx1], tx),
@@ -1018,10 +927,7 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
 
             if (!untinted)
             {
-                sample.r = (uint8_t)(((uint16_t)sample.r * tint.r + 127) / 255);
-                sample.g = (uint8_t)(((uint16_t)sample.g * tint.g + 127) / 255);
-                sample.b = (uint8_t)(((uint16_t)sample.b * tint.b + 127) / 255);
-                sample.a = (uint8_t)(((uint16_t)sample.a * tint.a + 127) / 255);
+                sample = induct_software_apply_tint(sample, tint);
             }
 
             if (blendNone)

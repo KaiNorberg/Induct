@@ -4,7 +4,7 @@
 #if defined(_WIN32) || defined(__CYGWIN__)
 #ifdef INDUCT_BUILD_LIB
 #define INDUCT_API __declspec(dllexport)
-#elif defined(REDUCT_USE_LIB)
+#elif defined(INDUCT_USE_LIB)
 #define INDUCT_API __declspec(dllimport)
 #else
 #define INDUCT_API

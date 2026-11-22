@@ -243,39 +243,18 @@ typedef struct induct_widget_ctx
     reduct_schema_id_t schemaId; ///< The view schema registered with the Reduct instance.
     double layoutWidth;          ///< The viewport width the tree was last laid out with by the formatter.
     double layoutHeight;         ///< The viewport height the tree was last laid out with by the formatter.
-    reduct_atom_t* row;
-    reduct_atom_t* rowReverse;
-    reduct_atom_t* column;
-    reduct_atom_t* columnReverse;
-    reduct_atom_t* nowrap;
-    reduct_atom_t* wrap;
-    reduct_atom_t* wrapReverse;
-    reduct_atom_t* flexStart;
-    reduct_atom_t* flexEnd;
-    reduct_atom_t* center;
-    reduct_atom_t* baseline;
-    reduct_atom_t* spaceBetween;
-    reduct_atom_t* spaceAround;
-    reduct_atom_t* stretch;
-    reduct_atom_t* none;
-    reduct_atom_t* visible;
-    reduct_atom_t* hidden;
-    reduct_atom_t* flex;
-    reduct_atom_t* grid;
-    reduct_atom_t* widget;
-    reduct_atom_t* linear;
-    reduct_atom_t* easeIn;
-    reduct_atom_t* easeOut;
-    reduct_atom_t* easeInOut;
+    // Last known input state, mirrored from `induct_window_input_t` by `induct_view_input()`.
     double mouseX;
     double mouseY;
     bool mousePressed;
     bool mouseInside;
+    // Interaction state, see `induct_view_input()` and `induct_view_dispatch()`.
     struct induct_widget* hovered;
     struct induct_widget* prevHovered;
     struct induct_widget* active;
     uint32_t activeButton;
     struct induct_widget* focused;
+    // Multi-click detection state.
     uint32_t clickCount;
     uint64_t lastClickTime;
     double lastClickX;
@@ -377,8 +356,10 @@ void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags);
 /**
  * @brief Set the ID of a widget.
  *
+ * The widget retains the new ID atom and releases the previous one.
+ *
  * @param widget Pointer to the `induct_widget_t`.
- * @param id The new ID atom.
+ * @param id The new ID atom, can be `NULL`.
  */
 void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id);
 
@@ -389,6 +370,14 @@ void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id);
  * @param content Pointer to the interned atom holding the content, can be `NULL`.
  */
 void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content);
+
+/**
+ * @brief Initialize all event handlers of a handler structure to `nil`.
+ *
+ * @param reduct Pointer to the Reduct structure.
+ * @param handlers Pointer to the handler structure to initialize.
+ */
+void induct_widget_handlers_clear(reduct_t* reduct, induct_widget_handlers_t* handlers);
 
 /**
  * @brief Set the event handlers of a widget.

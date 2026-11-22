@@ -249,15 +249,21 @@ static void induct_font_grow_atlas(induct_font_t* font, induct_font_size_t* font
     fontSize->atlasHeight = newHeight;
 }
 
-static void induct_font_bake_glyph(induct_font_t* font, induct_font_size_t* fontSize, induct_glyph_entry_t* entry)
+static void induct_font_load_glyph(induct_font_t* font, uint32_t size, uint32_t codepoint)
 {
-    induct_font_apply_size(font, fontSize->size);
+    induct_font_apply_size(font, size);
 
-    const FT_UInt index = FT_Get_Char_Index(font->face, entry->codepoint);
+    const FT_UInt index = FT_Get_Char_Index(font->face, codepoint);
     if (FT_Load_Glyph(font->face, index, FT_LOAD_DEFAULT) != 0)
     {
         REDUCT_ERROR_THROW(font->text->reduct, "failed to load glyph");
     }
+}
+
+static void induct_font_bake_glyph(induct_font_t* font, induct_font_size_t* fontSize, induct_glyph_entry_t* entry)
+{
+    induct_font_load_glyph(font, fontSize->size, entry->codepoint);
+
     if (FT_Render_Glyph(font->face->glyph, FT_RENDER_MODE_NORMAL) != 0)
     {
         REDUCT_ERROR_THROW(font->text->reduct, "failed to render glyph");
@@ -356,13 +362,7 @@ static induct_glyph_entry_t* induct_font_intern_glyph(induct_font_t* font, induc
         return entry;
     }
 
-    induct_font_apply_size(font, fontSize->size);
-
-    const FT_UInt index = FT_Get_Char_Index(font->face, codepoint);
-    if (FT_Load_Glyph(font->face, index, FT_LOAD_DEFAULT) != 0)
-    {
-        REDUCT_ERROR_THROW(font->text->reduct, "failed to load glyph");
-    }
+    induct_font_load_glyph(font, fontSize->size, codepoint);
 
     const induct_glyph_t glyph = {
         .atlas = INDUCT_TEXTURE_INVALID,
@@ -514,13 +514,13 @@ void induct_font_free(induct_text_t* text, induct_font_t* font)
     free(font);
 }
 
-void induct_font_get_metrics(induct_font_t* font, double size, induct_font_metrics_t* metrics)
+void induct_font_get_metrics(induct_font_t* font, double size, induct_font_metrics_t* out)
 {
     induct_font_size_t* fontSize = induct_font_ensure_size(font, induct_font_quantize(size));
 
-    metrics->size = fontSize->size;
-    metrics->ascent = fontSize->ascent;
-    metrics->descent = fontSize->descent;
+    out->size = fontSize->size;
+    out->ascent = fontSize->ascent;
+    out->descent = fontSize->descent;
 }
 
 void induct_font_get_glyph(induct_font_t* font, double size, uint32_t codepoint, induct_glyph_t* out)
@@ -541,7 +541,7 @@ void induct_font_measure(induct_font_t* font, double size, const char* string, s
 
     double width = 0;
     const char* c = string;
-    while ((size_t)c - (size_t)string < length)
+    while ((size_t)(c - string) < length)
     {
         uint32_t codepointLength = 0;
         const uint32_t codepoint = induct_font_decode_utf8(c, &codepointLength);

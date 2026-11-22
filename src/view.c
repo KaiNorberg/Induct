@@ -10,91 +10,150 @@ typedef struct induct_widget_raw
 {
     reduct_atom_t* id;
     reduct_atom_t* content;
-    reduct_atom_t* display;
-    reduct_atom_t* overflow;
-    reduct_atom_t* visible;
-    reduct_atom_t* hidden;
-    reduct_atom_t* alignContent;
-    reduct_atom_t* alignItems;
-    reduct_atom_t* alignSelf;
-    reduct_atom_t* flexDirection;
-    reduct_atom_t* flexWrap;
-    reduct_atom_t* justifyContent;
-    reduct_atom_t* transitionEasing;
     reduct_list_t* children;
     induct_widget_handlers_t handlers;
     induct_widget_props_t props;
 } induct_widget_raw_t;
 
+static const reduct_schema_enum_t inductViewDisplayEntries[] = {
+    {"none", INDUCT_DISPLAY_NONE},
+    {"flex", INDUCT_DISPLAY_FLEX},
+    {"grid", INDUCT_DISPLAY_GRID},
+};
+
+static const reduct_schema_enum_t inductViewOverflowEntries[] = {
+    {"visible", INDUCT_OVERFLOW_VISIBLE},
+    {"hidden", INDUCT_OVERFLOW_HIDDEN},
+};
+
+static const reduct_schema_enum_t inductViewFlexDirectionEntries[] = {
+    {"row", INDUCT_FLEX_DIRECTION_ROW},
+    {"row-reverse", INDUCT_FLEX_DIRECTION_ROW_REVERSE},
+    {"column", INDUCT_FLEX_DIRECTION_COLUMN},
+    {"column-reverse", INDUCT_FLEX_DIRECTION_COLUMN_REVERSE},
+};
+
+static const reduct_schema_enum_t inductViewFlexWrapEntries[] = {
+    {"nowrap", INDUCT_FLEX_WRAP_NOWRAP},
+    {"wrap", INDUCT_FLEX_WRAP_WRAP},
+    {"wrap-reverse", INDUCT_FLEX_WRAP_WRAP_REVERSE},
+};
+
+static const reduct_schema_enum_t inductViewJustifyContentEntries[] = {
+    {"flex-start", INDUCT_JUSTIFY_CONTENT_FLEX_START},
+    {"flex-end", INDUCT_JUSTIFY_CONTENT_FLEX_END},
+    {"center", INDUCT_JUSTIFY_CONTENT_CENTER},
+    {"space-between", INDUCT_JUSTIFY_CONTENT_SPACE_BETWEEN},
+    {"space-around", INDUCT_JUSTIFY_CONTENT_SPACE_AROUND},
+};
+
+static const reduct_schema_enum_t inductViewAlignContentEntries[] = {
+    {"flex-start", INDUCT_ALIGN_CONTENT_FLEX_START},
+    {"flex-end", INDUCT_ALIGN_CONTENT_FLEX_END},
+    {"center", INDUCT_ALIGN_CONTENT_CENTER},
+    {"space-between", INDUCT_ALIGN_CONTENT_SPACE_BETWEEN},
+    {"space-around", INDUCT_ALIGN_CONTENT_SPACE_AROUND},
+    {"stretch", INDUCT_ALIGN_CONTENT_STRETCH},
+};
+
+static const reduct_schema_enum_t inductViewAlignItemsEntries[] = {
+    {"flex-start", INDUCT_ALIGN_ITEMS_FLEX_START},
+    {"flex-end", INDUCT_ALIGN_ITEMS_FLEX_END},
+    {"center", INDUCT_ALIGN_ITEMS_CENTER},
+    {"baseline", INDUCT_ALIGN_ITEMS_BASELINE},
+    {"stretch", INDUCT_ALIGN_ITEMS_STRETCH},
+};
+
+static const reduct_schema_enum_t inductViewAlignSelfEntries[] = {
+    {"flex-start", INDUCT_ALIGN_SELF_FLEX_START},
+    {"flex-end", INDUCT_ALIGN_SELF_FLEX_END},
+    {"center", INDUCT_ALIGN_SELF_CENTER},
+    {"baseline", INDUCT_ALIGN_SELF_BASELINE},
+    {"stretch", INDUCT_ALIGN_SELF_STRETCH},
+};
+
+static const reduct_schema_enum_t inductViewTransitionEasingEntries[] = {
+    {"linear", INDUCT_WIDGET_EASING_LINEAR},
+    {"ease-in", INDUCT_WIDGET_EASING_IN},
+    {"ease-out", INDUCT_WIDGET_EASING_OUT},
+    {"ease-in-out", INDUCT_WIDGET_EASING_IN_OUT},
+};
+
 static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
 {
-    static reduct_schema_t schema[] = {REDUCT_SCHEMA_FIELD("id", induct_widget_raw_t, id, ATOM),
-        REDUCT_SCHEMA_FIELD("content", induct_widget_raw_t, content, ATOM),
-        REDUCT_SCHEMA_FIELD("min-width", induct_widget_raw_t, props.minWidth, FLOAT),
-        REDUCT_SCHEMA_FIELD("max-width", induct_widget_raw_t, props.maxWidth, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("width", induct_widget_raw_t, props.width, FLOAT),
-        REDUCT_SCHEMA_FIELD("min-height", induct_widget_raw_t, props.minHeight, FLOAT),
-        REDUCT_SCHEMA_FIELD("max-height", induct_widget_raw_t, props.maxHeight, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("height", induct_widget_raw_t, props.height, FLOAT),
-        REDUCT_SCHEMA_FIELD("display", induct_widget_raw_t, display, ATOM),
-        REDUCT_SCHEMA_FIELD("overflow", induct_widget_raw_t, overflow, ATOM),
-        REDUCT_SCHEMA_FIELD("align-content", induct_widget_raw_t, alignContent, ATOM),
-        REDUCT_SCHEMA_FIELD("align-items", induct_widget_raw_t, alignItems, ATOM),
-        REDUCT_SCHEMA_FIELD("align-self", induct_widget_raw_t, alignSelf, ATOM),
-        REDUCT_SCHEMA_FIELD("flex-direction", induct_widget_raw_t, flexDirection, ATOM),
-        REDUCT_SCHEMA_FIELD("flex-wrap", induct_widget_raw_t, flexWrap, ATOM),
-        REDUCT_SCHEMA_FIELD("justify-content", induct_widget_raw_t, justifyContent, ATOM),
-        REDUCT_SCHEMA_FIELD("flex-basis", induct_widget_raw_t, props.flexBasis, FLOAT),
-        REDUCT_SCHEMA_FIELD("flex-grow", induct_widget_raw_t, props.flexGrow, FLOAT),
-        REDUCT_SCHEMA_FIELD("flex-shrink", induct_widget_raw_t, props.flexShrink, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("flex", induct_widget_raw_t, props.flex, FLOAT),
-        REDUCT_SCHEMA_FIELD("row-gap", induct_widget_raw_t, props.rowGap, FLOAT),
-        REDUCT_SCHEMA_FIELD("column-gap", induct_widget_raw_t, props.columnGap, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("gap", induct_widget_raw_t, props.gap, FLOAT),
-        REDUCT_SCHEMA_FIELD("margin-left", induct_widget_raw_t, props.marginLeft, FLOAT),
-        REDUCT_SCHEMA_FIELD("margin-top", induct_widget_raw_t, props.marginTop, FLOAT),
-        REDUCT_SCHEMA_FIELD("margin-right", induct_widget_raw_t, props.marginRight, FLOAT),
-        REDUCT_SCHEMA_FIELD("margin-bottom", induct_widget_raw_t, props.marginBottom, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("margin", induct_widget_raw_t, props.margin, FLOAT),
-        REDUCT_SCHEMA_FIELD("padding-left", induct_widget_raw_t, props.paddingLeft, FLOAT),
-        REDUCT_SCHEMA_FIELD("padding-top", induct_widget_raw_t, props.paddingTop, FLOAT),
-        REDUCT_SCHEMA_FIELD("padding-right", induct_widget_raw_t, props.paddingRight, FLOAT),
-        REDUCT_SCHEMA_FIELD("padding-bottom", induct_widget_raw_t, props.paddingBottom, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("padding", induct_widget_raw_t, props.padding, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-color-left", induct_widget_raw_t, props.borderColorLeft, INT),
-        REDUCT_SCHEMA_FIELD("border-color-top", induct_widget_raw_t, props.borderColorTop, INT),
-        REDUCT_SCHEMA_FIELD("border-color-right", induct_widget_raw_t, props.borderColorRight, INT),
-        REDUCT_SCHEMA_FIELD("border-color-bottom", induct_widget_raw_t, props.borderColorBottom, INT),
-        REDUCT_SCHEMA_FIELD_ARRAY("border-color", induct_widget_raw_t, props.borderColor, INT),
-        REDUCT_SCHEMA_FIELD("border-radius-top-left", induct_widget_raw_t, props.borderRadiusTopLeft, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-radius-top-right", induct_widget_raw_t, props.borderRadiusTopRight, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-radius-bottom-right", induct_widget_raw_t, props.borderRadiusBottomRight, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-radius-bottom-left", induct_widget_raw_t, props.borderRadiusBottomLeft, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("border-radius", induct_widget_raw_t, props.borderRadius, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-width-left", induct_widget_raw_t, props.borderWidthLeft, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-width-top", induct_widget_raw_t, props.borderWidthTop, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-width-right", induct_widget_raw_t, props.borderWidthRight, FLOAT),
-        REDUCT_SCHEMA_FIELD("border-width-bottom", induct_widget_raw_t, props.borderWidthBottom, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY("border-width", induct_widget_raw_t, props.borderWidth, FLOAT),
-        REDUCT_SCHEMA_FIELD("background", induct_widget_raw_t, props.background.argb, UINT),
-        REDUCT_SCHEMA_FIELD("color", induct_widget_raw_t, props.color.argb, UINT),
-        REDUCT_SCHEMA_FIELD("font-size", induct_widget_raw_t, props.fontSize, FLOAT),
-        REDUCT_SCHEMA_FIELD("transition", induct_widget_raw_t, props.transition, FLOAT),
-        REDUCT_SCHEMA_FIELD("transition-easing", induct_widget_raw_t, transitionEasing, ATOM),
-        REDUCT_SCHEMA_FIELD("focusable", induct_widget_raw_t, props.focusable, BOOL),
-        REDUCT_SCHEMA_FIELD("on-click", induct_widget_raw_t, handlers.onClick, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-press", induct_widget_raw_t, handlers.onPress, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-release", induct_widget_raw_t, handlers.onRelease, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-drag", induct_widget_raw_t, handlers.onDrag, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-enter", induct_widget_raw_t, handlers.onEnter, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-leave", induct_widget_raw_t, handlers.onLeave, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-focus", induct_widget_raw_t, handlers.onFocus, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-blur", induct_widget_raw_t, handlers.onBlur, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-key-down", induct_widget_raw_t, handlers.onKeyDown, HANDLE),
-        REDUCT_SCHEMA_FIELD("on-key-up", induct_widget_raw_t, handlers.onKeyUp, HANDLE),
-        REDUCT_SCHEMA_FIELD("children", induct_widget_raw_t, children, LIST)};
+static reduct_schema_t schema[] = {
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "id", id, ATOM),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "content", content, ATOM),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "min-width", props.minWidth, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "max-width", props.maxWidth, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "width", props.width, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "min-height", props.minHeight, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "max-height", props.maxHeight, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "height", props.height, FLOAT),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "display", props.display, inductViewDisplayEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "overflow", props.overflow, inductViewOverflowEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "align-content", props.alignContent,
+        inductViewAlignContentEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "align-items", props.alignItems, inductViewAlignItemsEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "align-self", props.alignSelf, inductViewAlignSelfEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "flex-direction", props.flexDirection,
+        inductViewFlexDirectionEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "flex-wrap", props.flexWrap, inductViewFlexWrapEntries),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "justify-content", props.justifyContent,
+        inductViewJustifyContentEntries),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "flex-basis", props.flexBasis, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "flex-grow", props.flexGrow, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "flex-shrink", props.flexShrink, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "flex", props.flex, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "row-gap", props.rowGap, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "column-gap", props.columnGap, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "gap", props.gap, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-left", props.marginLeft, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-top", props.marginTop, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-right", props.marginRight, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-bottom", props.marginBottom, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "margin", props.margin, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-left", props.paddingLeft, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-top", props.paddingTop, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-right", props.paddingRight, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-bottom", props.paddingBottom, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "padding", props.padding, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-left", props.borderColorLeft, INT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-top", props.borderColorTop, INT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-right", props.borderColorRight, INT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-bottom", props.borderColorBottom, INT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "border-color", props.borderColor, INT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-top-left", props.borderRadiusTopLeft, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-top-right", props.borderRadiusTopRight, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-bottom-right", props.borderRadiusBottomRight, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-bottom-left", props.borderRadiusBottomLeft, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "border-radius", props.borderRadius, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-left", props.borderWidthLeft, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-top", props.borderWidthTop, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-right", props.borderWidthRight, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-bottom", props.borderWidthBottom, FLOAT),
+    REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "border-width", props.borderWidth, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "background", props.background.argb, UINT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "color", props.color.argb, UINT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "font-size", props.fontSize, FLOAT),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "transition", props.transition, FLOAT),
+    REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "transition-easing", props.transitionEasing,
+        inductViewTransitionEasingEntries),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "focusable", props.focusable, BOOL),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-click", handlers.onClick, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-press", handlers.onPress, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-release", handlers.onRelease, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-drag", handlers.onDrag, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-enter", handlers.onEnter, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-leave", handlers.onLeave, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-focus", handlers.onFocus, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-blur", handlers.onBlur, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-key-down", handlers.onKeyDown, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-key-up", handlers.onKeyUp, HANDLE),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "children", children, LIST),
+};
 
-    return reduct_schema_new(reduct, sizeof(schema) / sizeof(schema[0]), schema);
+    return REDUCT_SCHEMA_NEW(reduct, schema);
 }
 
 static inline void induct_view_validate_handlers(reduct_t* reduct, induct_widget_raw_t* raw)
@@ -121,248 +180,28 @@ static inline void induct_view_validate_handlers(reduct_t* reduct, induct_widget
 #undef INDUCT_VIEW_VALIDATE_HANDLER
 }
 
-static inline void induct_view_parse_enums(induct_widget_t* root, induct_widget_raw_t* raw)
+#define INDUCT_VIEW_EASING_UNSET ((induct_widget_easing_t) - 1)
+
+static inline void induct_view_finalize(induct_widget_t* root, induct_widget_raw_t* raw)
 {
     assert(root != NULL);
     assert(raw != NULL);
 
     reduct_t* reduct = root->ctx->reduct;
-    induct_widget_ctx_t* ctx = root->ctx;
 
-    if (raw->display != NULL)
+    if (raw->id != NULL)
     {
-        raw->display = reduct_atom_ensure_interned(root->ctx->reduct, raw->display);
+        raw->id = reduct_atom_ensure_interned(reduct, raw->id);
     }
-    if (raw->flexDirection != NULL)
-    {
-        raw->flexDirection = reduct_atom_ensure_interned(root->ctx->reduct, raw->flexDirection);
-    }
-    if (raw->flexWrap != NULL)
-    {
-        raw->flexWrap = reduct_atom_ensure_interned(root->ctx->reduct, raw->flexWrap);
-    }
-    if (raw->justifyContent != NULL)
-    {
-        raw->justifyContent = reduct_atom_ensure_interned(root->ctx->reduct, raw->justifyContent);
-    }
-    if (raw->alignContent != NULL)
-    {
-        raw->alignContent = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignContent);
-    }
-    if (raw->alignItems != NULL)
-    {
-        raw->alignItems = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignItems);
-    }
-    if (raw->alignSelf != NULL)
-    {
-        raw->alignSelf = reduct_atom_ensure_interned(root->ctx->reduct, raw->alignSelf);
-    }
-
     if (raw->content != NULL)
     {
-        raw->content = reduct_atom_ensure_interned(root->ctx->reduct, raw->content);
+        raw->content = reduct_atom_ensure_interned(reduct, raw->content);
     }
 
-    if (raw->display == ctx->none)
+    if (raw->props.transitionEasing == INDUCT_VIEW_EASING_UNSET)
     {
-        raw->props.display = INDUCT_DISPLAY_NONE;
-    }
-    else if (raw->display == ctx->flex)
-    {
-        raw->props.display = INDUCT_DISPLAY_FLEX;
-    }
-    else if (raw->display == ctx->grid)
-    {
-        raw->props.display = INDUCT_DISPLAY_GRID;
-    }
-    else if (raw->display != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'display'");
-    }
-
-    if (raw->overflow == ctx->visible)
-    {
-        raw->props.overflow = INDUCT_OVERFLOW_VISIBLE;
-    }
-    else if (raw->overflow == ctx->hidden)
-    {
-        raw->props.overflow = INDUCT_OVERFLOW_HIDDEN;
-    }
-    else if (raw->overflow != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'overflow'");
-    }
-
-    if (raw->flexDirection == ctx->row)
-    {
-        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_ROW;
-    }
-    else if (raw->flexDirection == ctx->rowReverse)
-    {
-        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_ROW_REVERSE;
-    }
-    else if (raw->flexDirection == ctx->column)
-    {
-        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_COLUMN;
-    }
-    else if (raw->flexDirection == ctx->columnReverse)
-    {
-        raw->props.flexDirection = INDUCT_FLEX_DIRECTION_COLUMN_REVERSE;
-    }
-    else if (raw->flexDirection != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'flex-direction'");
-    }
-
-    if (raw->flexWrap == ctx->nowrap)
-    {
-        raw->props.flexWrap = INDUCT_FLEX_WRAP_NOWRAP;
-    }
-    else if (raw->flexWrap == ctx->wrap)
-    {
-        raw->props.flexWrap = INDUCT_FLEX_WRAP_WRAP;
-    }
-    else if (raw->flexWrap == ctx->wrapReverse)
-    {
-        raw->props.flexWrap = INDUCT_FLEX_WRAP_WRAP_REVERSE;
-    }
-    else if (raw->flexWrap != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'flex-wrap'");
-    }
-
-    if (raw->justifyContent == ctx->flexStart)
-    {
-        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_FLEX_START;
-    }
-    else if (raw->justifyContent == ctx->flexEnd)
-    {
-        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_FLEX_END;
-    }
-    else if (raw->justifyContent == ctx->center)
-    {
-        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_CENTER;
-    }
-    else if (raw->justifyContent == ctx->spaceBetween)
-    {
-        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_SPACE_BETWEEN;
-    }
-    else if (raw->justifyContent == ctx->spaceAround)
-    {
-        raw->props.justifyContent = INDUCT_JUSTIFY_CONTENT_SPACE_AROUND;
-    }
-    else if (raw->justifyContent != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'justify-content'");
-    }
-
-    if (raw->alignContent == ctx->flexStart)
-    {
-        raw->props.alignContent = INDUCT_ALIGN_CONTENT_FLEX_START;
-    }
-    else if (raw->alignContent == ctx->flexEnd)
-    {
-        raw->props.alignContent = INDUCT_ALIGN_CONTENT_FLEX_END;
-    }
-    else if (raw->alignContent == ctx->center)
-    {
-        raw->props.alignContent = INDUCT_ALIGN_CONTENT_CENTER;
-    }
-    else if (raw->alignContent == ctx->spaceBetween)
-    {
-        raw->props.alignContent = INDUCT_ALIGN_CONTENT_SPACE_BETWEEN;
-    }
-    else if (raw->alignContent == ctx->spaceAround)
-    {
-        raw->props.alignContent = INDUCT_ALIGN_CONTENT_SPACE_AROUND;
-    }
-    else if (raw->alignContent == ctx->stretch)
-    {
-        raw->props.alignContent = INDUCT_ALIGN_CONTENT_STRETCH;
-    }
-    else if (raw->alignContent != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-content'");
-    }
-
-    if (raw->alignItems == ctx->flexStart)
-    {
-        raw->props.alignItems = INDUCT_ALIGN_ITEMS_FLEX_START;
-    }
-    else if (raw->alignItems == ctx->flexEnd)
-    {
-        raw->props.alignItems = INDUCT_ALIGN_ITEMS_FLEX_END;
-    }
-    else if (raw->alignItems == ctx->center)
-    {
-        raw->props.alignItems = INDUCT_ALIGN_ITEMS_CENTER;
-    }
-    else if (raw->alignItems == ctx->baseline)
-    {
-        raw->props.alignItems = INDUCT_ALIGN_ITEMS_BASELINE;
-    }
-    else if (raw->alignItems == ctx->stretch)
-    {
-        raw->props.alignItems = INDUCT_ALIGN_ITEMS_STRETCH;
-    }
-    else if (raw->alignItems != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-items'");
-    }
-
-    if (raw->alignSelf == ctx->flexStart)
-    {
-        raw->props.alignSelf = INDUCT_ALIGN_SELF_FLEX_START;
-    }
-    else if (raw->alignSelf == ctx->flexEnd)
-    {
-        raw->props.alignSelf = INDUCT_ALIGN_SELF_FLEX_END;
-    }
-    else if (raw->alignSelf == ctx->center)
-    {
-        raw->props.alignSelf = INDUCT_ALIGN_SELF_CENTER;
-    }
-    else if (raw->alignSelf == ctx->baseline)
-    {
-        raw->props.alignSelf = INDUCT_ALIGN_SELF_BASELINE;
-    }
-    else if (raw->alignSelf == ctx->stretch)
-    {
-        raw->props.alignSelf = INDUCT_ALIGN_SELF_STRETCH;
-    }
-    else if (raw->alignSelf != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'align-self'");
-    }
-
-    if (raw->transitionEasing != NULL)
-    {
-        raw->transitionEasing = reduct_atom_ensure_interned(reduct, raw->transitionEasing);
-    }
-
-    if (raw->transitionEasing == ctx->linear)
-    {
-        raw->props.transitionEasing = INDUCT_WIDGET_EASING_LINEAR;
-    }
-    else if (raw->transitionEasing == ctx->easeIn)
-    {
-        raw->props.transitionEasing = INDUCT_WIDGET_EASING_IN;
-    }
-    else if (raw->transitionEasing == ctx->easeOut)
-    {
-        raw->props.transitionEasing = INDUCT_WIDGET_EASING_OUT;
-    }
-    else if (raw->transitionEasing == ctx->easeInOut)
-    {
-        raw->props.transitionEasing = INDUCT_WIDGET_EASING_IN_OUT;
-    }
-    else if (raw->transitionEasing != NULL)
-    {
-        REDUCT_ERROR_THROW(reduct, "induct: view: invalid value for 'transition-easing'");
-    }
-    else if (raw->props.transition > 0.0)
-    {
-        raw->props.transitionEasing = INDUCT_WIDGET_EASING_IN_OUT;
+        raw->props.transitionEasing =
+            raw->props.transition > 0.0 ? INDUCT_WIDGET_EASING_IN_OUT : INDUCT_WIDGET_EASING_LINEAR;
     }
 }
 
@@ -389,21 +228,14 @@ static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, re
     out->props.alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
     out->props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
     out->props.flexShrink = INDUCT_FLEX_SHRINK_INITIAL;
-    out->handlers.onClick = REDUCT_HANDLE_NIL(reduct);
-    out->handlers.onPress = out->handlers.onClick;
-    out->handlers.onRelease = out->handlers.onClick;
-    out->handlers.onDrag = out->handlers.onClick;
-    out->handlers.onEnter = out->handlers.onClick;
-    out->handlers.onLeave = out->handlers.onClick;
-    out->handlers.onFocus = out->handlers.onClick;
-    out->handlers.onBlur = out->handlers.onClick;
-    out->handlers.onKeyDown = out->handlers.onClick;
-    out->handlers.onKeyUp = out->handlers.onClick;
+    out->props.transitionEasing = INDUCT_VIEW_EASING_UNSET;
+    induct_widget_handlers_clear(reduct, &out->handlers);
 
-    reduct_schema_apply(reduct, root->ctx->schemaId, handle, out);
+    reduct_schema_apply(reduct, root->ctx->schemaId, handle,
+        REDUCT_SCHEMA_APPLY_STRICT_KEYS | REDUCT_SCHEMA_APPLY_STRICT_VALUES, out);
 
     induct_view_validate_handlers(reduct, out);
-    induct_view_parse_enums(root, out);
+    induct_view_finalize(root, out);
 }
 
 static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, induct_widget_t* widget, uint64_t now)
@@ -682,10 +514,8 @@ static reduct_handle_t induct_view_key_payload(reduct_t* reduct, const induct_wi
         text, "ui-modifiers", REDUCT_HANDLE_FROM_NUMBER((double)event->key.modifiers));
 }
 
-static size_t induct_view_collect_focusable(induct_widget_t* widget, induct_widget_t** out, size_t* count)
+static void induct_view_collect_focusable(induct_widget_t* widget, induct_widget_t** out, size_t* count)
 {
-    size_t total = 0;
-
     if (widget->animTarget.focusable)
     {
         if (out != NULL)
@@ -693,21 +523,18 @@ static size_t induct_view_collect_focusable(induct_widget_t* widget, induct_widg
             out[*count] = widget;
         }
         (*count)++;
-        total++;
     }
 
     for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
     {
-        total += induct_view_collect_focusable(child, out, count);
+        induct_view_collect_focusable(child, out, count);
     }
-
-    return total;
 }
 
 static induct_widget_t* induct_view_next_focusable(induct_widget_t* root, induct_widget_t* current, bool reverse)
 {
-    size_t count = 0;
-    size_t total = induct_view_collect_focusable(root, NULL, &count);
+    size_t total = 0;
+    induct_view_collect_focusable(root, NULL, &total);
     if (total == 0)
     {
         return NULL;
@@ -719,7 +546,7 @@ static induct_widget_t* induct_view_next_focusable(induct_widget_t* root, induct
         return NULL;
     }
 
-    count = 0;
+    size_t count = 0;
     induct_view_collect_focusable(root, focusables, &count);
 
     induct_widget_t* next = NULL;
@@ -829,7 +656,6 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
 
             if (event->button.pressed)
             {
-                printf("PRESS: target=%p\n", (void*)target);
                 ctx->active = target;
                 ctx->activeButton = event->button.button;
 
@@ -918,8 +744,6 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
                 {
                     reduct_handle_t click =
                         induct_view_find_handler(reduct, ctx->active, offsetof(induct_widget_handlers_t, onClick));
-                    printf("CLICK: active=%p within=%d clickNil=%d\n", (void*)ctx->active,
-                        (int)induct_view_is_within(target, ctx->active), (int)REDUCT_HANDLE_IS_NIL(click));
                     if (!REDUCT_HANDLE_IS_NIL(click))
                     {
                         reduct_handle_t payload =

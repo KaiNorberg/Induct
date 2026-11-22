@@ -16,6 +16,10 @@
 #include <sys/select.h>
 #include <sys/shm.h>
 
+#define INDUCT_X_EVENT_MASK \
+    (ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | \
+        EnterWindowMask | LeaveWindowMask | StructureNotifyMask)
+
 typedef struct
 {
     unsigned long flags;
@@ -23,7 +27,7 @@ typedef struct
     unsigned long decorations;
     long input_mode;
     unsigned long status;
-} MotifWmHints;
+} induct_motif_wm_hints_t;
 
 struct induct_window
 {
@@ -31,6 +35,7 @@ struct induct_window
     Display* display;
     Window handle;
     GC gc;
+    Colormap colormap;
     Visual* visual;
     int depth;
     XImage* shmImage;
@@ -169,6 +174,7 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 
     if (!XShmQueryExtension(window->display))
     {
+        XCloseDisplay(window->display);
         free(window);
         REDUCT_ERROR_THROW(reduct, "XShm extension not available");
     }
@@ -184,10 +190,12 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
     window->visual = visualinfo.visual;
     window->depth = visualinfo.depth;
 
+    window->colormap =
+        XCreateColormap(window->display, DefaultRootWindow(window->display), visualinfo.visual, AllocNone);
+
     XSetWindowAttributes attr;
-    attr.colormap = XCreateColormap(window->display, DefaultRootWindow(window->display), visualinfo.visual, AllocNone);
-    attr.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask |
-        ButtonReleaseMask | EnterWindowMask | LeaveWindowMask | StructureNotifyMask;
+    attr.colormap = window->colormap;
+    attr.event_mask = INDUCT_X_EVENT_MASK;
     attr.background_pixmap = None;
     attr.border_pixel = 0;
 
@@ -196,17 +204,14 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
         CWColormap | CWEventMask | CWBackPixmap | CWBorderPixel, &attr);
 
     XStoreName(window->display, window->handle, title);
-    XSelectInput(window->display, window->handle,
-        ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask |
-            EnterWindowMask | LeaveWindowMask | StructureNotifyMask);
+    XSelectInput(window->display, window->handle, INDUCT_X_EVENT_MASK);
 
     XSetWindowBackgroundPixmap(window->display, window->handle, None);
 
-    // Magic
     Atom hintsAtom = XInternAtom(window->display, "_MOTIF_WM_HINTS", False);
     if (hintsAtom != None)
     {
-        MotifWmHints hints = {0};
+        induct_motif_wm_hints_t hints = {0};
         hints.flags = 2; /* MWM_HINTS_DECORATIONS */
         hints.decorations = 0;
         XChangeProperty(window->display, window->handle, hintsAtom, hintsAtom, 32, PropModeReplace,
@@ -245,6 +250,11 @@ void induct_window_free(induct_window_t* window)
         if (window->gc != NULL)
         {
             XFreeGC(window->display, window->gc);
+        }
+
+        if (window->colormap != (Colormap)NULL)
+        {
+            XFreeColormap(window->display, window->colormap);
         }
 
         XDestroyWindow(window->display, window->handle);
@@ -440,18 +450,13 @@ void induct_window_blit(induct_window_t* window, induct_pixel_t* pixels, induct_
     assert(window->display != NULL);
     assert(pixels != NULL);
 
-    int32_t srcWidth = (int32_t)INDUCT_RECT_WIDTH(src);
-    int32_t srcHeight = (int32_t)INDUCT_RECT_HEIGHT(src);
-
     if (!INDUCT_RECT_VALID(src) || !INDUCT_RECT_VALID(dest))
     {
         return;
     }
 
-    if (srcWidth <= 0 || srcHeight <= 0)
-    {
-        return;
-    }
+    int32_t srcWidth = (int32_t)INDUCT_RECT_WIDTH(src);
+    int32_t srcHeight = (int32_t)INDUCT_RECT_HEIGHT(src);
 
     induct_window_shm_ensure(window, srcWidth, srcHeight);
 

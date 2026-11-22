@@ -92,7 +92,7 @@ typedef struct induct_rect
 /**
  * @brief Get the area of a rectangle.
  *
- * @param _rect The rectangle.
+ * @param rect The rectangle.
  */
 #define INDUCT_RECT_AREA(rect) (INDUCT_RECT_WIDTH(rect) * INDUCT_RECT_HEIGHT(rect))
 
@@ -288,14 +288,14 @@ static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t 
 
     if (dest->left < dstBounds.left)
     {
-        int32_t diff = dstBounds.left - dest->left;
+        double diff = dstBounds.left - dest->left;
         width -= diff;
         src->left += diff;
         dest->left = dstBounds.left;
     }
     if (dest->top < dstBounds.top)
     {
-        int32_t diff = dstBounds.top - dest->top;
+        double diff = dstBounds.top - dest->top;
         height -= diff;
         src->top += diff;
         dest->top = dstBounds.top;
@@ -311,14 +311,14 @@ static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t 
 
     if (src->left < srcBounds.left)
     {
-        int32_t diff = srcBounds.left - src->left;
+        double diff = srcBounds.left - src->left;
         width -= diff;
         dest->left += diff;
         src->left = srcBounds.left;
     }
     if (src->top < srcBounds.top)
     {
-        int32_t diff = srcBounds.top - src->top;
+        double diff = srcBounds.top - src->top;
         height -= diff;
         dest->top += diff;
         src->top = srcBounds.top;

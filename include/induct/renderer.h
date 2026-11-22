@@ -118,6 +118,7 @@ typedef struct induct_renderer_backend
     void (*destroy_texture)(struct induct_renderer* renderer, induct_texture_t texture);
     void (*update_texture)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t rect,
         const induct_pixel_t* pixels);
+    /// @todo Add `read_texture()` function.
     void (*push_target)(struct induct_renderer* renderer, induct_texture_t texture);
     void (*pop_target)(struct induct_renderer* renderer);
     void (*push_clip)(struct induct_renderer* renderer, induct_rect_t rect);
@@ -255,7 +256,7 @@ static inline void induct_renderer_update_texture(induct_renderer_t* renderer, i
  */
 static inline void induct_renderer_push_target(induct_renderer_t* renderer, induct_texture_t texture)
 {
-    return renderer->backend->push_target(renderer, texture);
+    renderer->backend->push_target(renderer, texture);
 }
 
 /**
@@ -279,7 +280,7 @@ static inline void induct_renderer_pop_target(induct_renderer_t* renderer)
  */
 static inline void induct_renderer_push_clip(induct_renderer_t* renderer, induct_rect_t rect)
 {
-    return renderer->backend->push_clip(renderer, rect);
+    renderer->backend->push_clip(renderer, rect);
 }
 
 /**
@@ -300,7 +301,7 @@ static inline void induct_renderer_pop_clip(induct_renderer_t* renderer)
  */
 static inline void induct_renderer_push_blend_mode(induct_renderer_t* renderer, induct_blend_mode_t mode)
 {
-    return renderer->backend->push_blend_mode(renderer, mode);
+    renderer->backend->push_blend_mode(renderer, mode);
 }
 
 /**
@@ -324,7 +325,7 @@ static inline void induct_renderer_pop_blend_mode(induct_renderer_t* renderer)
  */
 static inline void induct_renderer_push_filter(induct_renderer_t* renderer, induct_filter_t filter)
 {
-    return renderer->backend->push_filter(renderer, filter);
+    renderer->backend->push_filter(renderer, filter);
 }
 
 /**
@@ -344,7 +345,7 @@ static inline void induct_renderer_pop_filter(induct_renderer_t* renderer)
  */
 static inline void induct_renderer_begin_frame(induct_renderer_t* renderer)
 {
-    return renderer->backend->begin_frame(renderer);
+    renderer->backend->begin_frame(renderer);
 }
 
 /**
@@ -354,7 +355,7 @@ static inline void induct_renderer_begin_frame(induct_renderer_t* renderer)
  */
 static inline void induct_renderer_end_frame(induct_renderer_t* renderer)
 {
-    return renderer->backend->end_frame(renderer);
+    renderer->backend->end_frame(renderer);
 }
 
 /**
@@ -368,7 +369,7 @@ static inline void induct_renderer_end_frame(induct_renderer_t* renderer)
 static inline void induct_renderer_blit_to_window(induct_renderer_t* renderer, induct_texture_t texture,
     induct_rect_t src, induct_rect_t dest)
 {
-    return renderer->backend->blit_to_window(renderer, texture, src, dest);
+    renderer->backend->blit_to_window(renderer, texture, src, dest);
 }
 
 /**
@@ -380,7 +381,7 @@ static inline void induct_renderer_blit_to_window(induct_renderer_t* renderer, i
  */
 static inline void induct_renderer_draw_rect(induct_renderer_t* renderer, induct_rect_t rect, induct_pixel_t color)
 {
-    return renderer->backend->draw_rect(renderer, rect, color);
+    renderer->backend->draw_rect(renderer, rect, color);
 }
 
 /**
@@ -394,7 +395,7 @@ static inline void induct_renderer_draw_rect(induct_renderer_t* renderer, induct
 static inline void induct_renderer_draw_rect_border(induct_renderer_t* renderer, induct_rect_t rect, double thickness,
     induct_pixel_t color)
 {
-    return renderer->backend->draw_rect_border(renderer, rect, thickness, color);
+    renderer->backend->draw_rect_border(renderer, rect, thickness, color);
 }
 
 /**
@@ -406,7 +407,7 @@ static inline void induct_renderer_draw_rect_border(induct_renderer_t* renderer,
  */
 static inline void induct_renderer_draw_box(induct_renderer_t* renderer, induct_rect_t rect, const induct_box_t* box)
 {
-    return renderer->backend->draw_box(renderer, rect, box);
+    renderer->backend->draw_box(renderer, rect, box);
 }
 
 /**
@@ -423,7 +424,7 @@ static inline void induct_renderer_draw_box(induct_renderer_t* renderer, induct_
 static inline void induct_renderer_draw_line(induct_renderer_t* renderer, double x1, double y1, double x2, double y2,
     double thickness, induct_pixel_t color)
 {
-    return renderer->backend->draw_line(renderer, x1, y1, x2, y2, thickness, color);
+    renderer->backend->draw_line(renderer, x1, y1, x2, y2, thickness, color);
 }
 
 /**
@@ -438,7 +439,7 @@ static inline void induct_renderer_draw_line(induct_renderer_t* renderer, double
 static inline void induct_renderer_draw_circle(induct_renderer_t* renderer, double x, double y, double radius,
     induct_pixel_t color)
 {
-    return renderer->backend->draw_circle(renderer, x, y, radius, color);
+    renderer->backend->draw_circle(renderer, x, y, radius, color);
 }
 
 /**
@@ -454,7 +455,7 @@ static inline void induct_renderer_draw_circle(induct_renderer_t* renderer, doub
 static inline void induct_renderer_draw_circle_border(induct_renderer_t* renderer, double x, double y, double radius,
     double thickness, induct_pixel_t color)
 {
-    return renderer->backend->draw_circle_border(renderer, x, y, radius, thickness, color);
+    renderer->backend->draw_circle_border(renderer, x, y, radius, thickness, color);
 }
 
 /**
@@ -474,7 +475,7 @@ static inline void induct_renderer_draw_circle_border(induct_renderer_t* rendere
 static inline void induct_renderer_draw_texture(induct_renderer_t* renderer, induct_rect_t dest, induct_rect_t src,
     induct_texture_t texture, induct_pixel_t tint)
 {
-    return renderer->backend->draw_texture(renderer, dest, src, texture, tint);
+    renderer->backend->draw_texture(renderer, dest, src, texture, tint);
 }
 
 /** @} */

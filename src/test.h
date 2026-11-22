@@ -57,7 +57,7 @@ void induct_test_register(const char* name, induct_test_func_t func);
 
 /**
  * @brief Define a test function to be run by the test runner in `main.c`.
- *  *
+ *
  * @param _name The name of the test, must be unique across the test suite.
  */
 #define INDUCT_TEST_DEFINE(_name) \

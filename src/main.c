@@ -8,8 +8,6 @@
 #include <reduct/handle.h>
 #include <reduct/reduct.h>
 #include <reduct/schema.h>
-#include <stdio.h>
-#include <unistd.h>
 
 #ifdef INDUCT_TESTING
 #include "test.h"
@@ -43,7 +41,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
     reduct_handle_t view = argv[2];
 
     induct_config_t config = {0};
-    reduct_schema_apply(reduct, configSchemaId, argv[0], &config);
+    reduct_schema_apply(reduct, configSchemaId, argv[0], REDUCT_SCHEMA_APPLY_NORMAL, &config);
 
     induct_window_t* window = NULL;
     induct_renderer_t* renderer = NULL;
@@ -71,8 +69,9 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
             uint64_t deadline = induct_widget_deadline(root);
             if (deadline != 0)
             {
-                uint64_t untilDeadline = induct_window_now(window);
-                timeout = (deadline > untilDeadline) ? deadline - untilDeadline : 0;
+                // Never block past the next transition deadline, capped at the animation frame interval.
+                uint64_t now = induct_window_now(window);
+                timeout = (deadline > now) ? deadline - now : 0;
                 if (timeout > INDUCT_ANIMATION_FRAME_INTERVAL)
                 {
                     timeout = INDUCT_ANIMATION_FRAME_INTERVAL;
@@ -89,7 +88,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
             induct_view_input(reduct, root, &input);
 
             uint64_t now = induct_window_now(window);
-            uint64_t start = now;
+            uint64_t start = now; ///< @todo Remove FPS debug logging for release.
 
             state = induct_view_dispatch(reduct, root, events, eventCount, state, now);
 
@@ -150,15 +149,15 @@ reduct_handle_t reduct_module_init(reduct_t* reduct)
     induct_test_run(reduct);
 #endif
 
-    static reduct_schema_t configSchema[] = {
-        REDUCT_SCHEMA_FIELD("surface", induct_config_t, surface, STRING),
-        REDUCT_SCHEMA_FIELD("renderer", induct_config_t, renderer, STRING),
-        REDUCT_SCHEMA_FIELD("title", induct_config_t, title, STRING),
-        REDUCT_SCHEMA_FIELD("font", induct_config_t, font, STRING),
-        REDUCT_SCHEMA_FIELD("width", induct_config_t, width, INT),
-        REDUCT_SCHEMA_FIELD("height", induct_config_t, height, INT),
+    static reduct_schema_t schema[] = {
+        REDUCT_SCHEMA_FIELD(induct_config_t, "surface", surface, STRING),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "renderer", renderer, STRING),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "title", title, STRING),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "font", font, STRING),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "width", width, INT),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "height", height, INT),
     };
 
-    configSchemaId = reduct_schema_new(reduct, sizeof(configSchema) / sizeof(configSchema[0]), configSchema);
+    configSchemaId = REDUCT_SCHEMA_NEW(reduct, schema);
     return REDUCT_HANDLE_CREATE_ALIST(reduct, 1, "app", REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_app));
 }

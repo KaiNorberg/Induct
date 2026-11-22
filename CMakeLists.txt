@@ -78,14 +78,6 @@ if(INDUCT_USE_SANITIZERS AND NOT WIN32)
     target_link_options(induct PRIVATE -fsanitize=address,undefined)
 endif()
 
-option(INDUCT_USE_FUZZER "Enable libFuzzer instrumentation" OFF)
-if(INDUCT_USE_FUZZER AND NOT (WIN32 OR APPLE))
-    target_compile_options(induct_static PRIVATE
-        -fsanitize=fuzzer-no-link,address,undefined
-        -fno-omit-frame-pointer
-        -g)
-endif()
-
 option(INDUCT_BUILD_TESTS "Compile the induct test suite into the module" OFF)
 if(INDUCT_BUILD_TESTS)
     target_compile_definitions(induct PRIVATE INDUCT_TESTING)
@@ -141,7 +133,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/induct.pc"
 
 set(CPACK_PACKAGE_NAME "induct")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "A declarative GUI library for Reduct")
 set(CPACK_PACKAGE_VENDOR "Kai Norberg")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/KaiNorberg/Induct")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
