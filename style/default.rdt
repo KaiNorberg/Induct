@@ -57,6 +57,12 @@
 (def button-border-width 2)
 (def button-border-color base03)
 
+(def text-padding-x    8)
+(def text-padding-y    4)
+(def text-radius       12)
+(def text-border-width 2)
+(def text-border-color base03)
+
 (def hstack (lambda (*children)
     (list
         ("flex-direction" "row")
@@ -106,13 +112,13 @@
 
 (def text (lambda (*props)
     (def style (list
-        ("border-radius"    (list button-radius button-radius button-radius button-radius))
-        ("border-width"     (list button-border-width button-border-width button-border-width button-border-width))
-        ("border-color"     (list button-border-color button-border-color button-border-color button-border-color))
+        ("border-radius"    (list text-radius text-radius text-radius text-radius))
+        ("border-width"     (list text-border-width text-border-width text-border-width text-border-width))
+        ("border-color"     (list text-border-color text-border-color text-border-color text-border-color))
         ("align-items"      "center")
         ("justify-content"  "center")
 
-        ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
+        ("padding" (list text-padding-x text-padding-y text-padding-x text-padding-y))
     ))
     (merge style props)
 ))

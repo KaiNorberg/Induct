@@ -32,9 +32,9 @@ static reduct_schema_id_t configSchemaId;
 static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t* argv)
 {
     REDUCT_ERROR_ASSERT(reduct, argc == 3, "induct: app: expected 3 arguments");
-    REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_LIST(argv[0]), "induct: app: expected config to be a list");
-    REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_LIST(argv[1]), "induct: app: expected state to be a list");
-    REDUCT_ERROR_ASSERT(reduct, REDUCT_HANDLE_IS_CALLABLE(reduct, argv[2]),
+    REDUCT_ERROR_ASSERT_AT(reduct, argv[0], REDUCT_HANDLE_IS_LIST(argv[0]), "induct: app: expected config to be a list");
+    REDUCT_ERROR_ASSERT_AT(reduct, argv[1], REDUCT_HANDLE_IS_LIST(argv[1]), "induct: app: expected state to be a list");
+    REDUCT_ERROR_ASSERT_AT(reduct, argv[2], REDUCT_HANDLE_IS_CALLABLE(reduct, argv[2]),
         "induct: app: expected view to be callable");
 
     reduct_handle_t state = argv[1];
@@ -92,7 +92,10 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
 
             state = induct_view_dispatch(reduct, root, events, eventCount, state, now);
 
-            induct_view_call(reduct, view, state, now, &root);
+            if (!induct_view_call(reduct, view, state, now, &root))
+            {
+                continue;
+            }
 
             induct_widget_set_text(root, text, font);
 
@@ -116,7 +119,7 @@ static reduct_handle_t induct_app(reduct_t* reduct, size_t argc, reduct_handle_t
                 INDUCT_RECT(0, 0, config.width, config.height));
 
             induct_renderer_end_frame(renderer);
-
+            
             uint64_t end = induct_window_now(window);
             double frameTime = (double)(end - start) / (double)INDUCT_NSEC_PER_SEC;
             printf("new frame, effective fps=%d\n", frameTime > 0.0 ? (int)(1.0 / frameTime) : 0);

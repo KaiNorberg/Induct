@@ -3,6 +3,7 @@
 #include <reduct/reduct.h>
 #include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -156,14 +157,16 @@ static reduct_schema_t schema[] = {
     return REDUCT_SCHEMA_NEW(reduct, schema);
 }
 
-static inline void induct_view_validate_handlers(reduct_t* reduct, induct_widget_raw_t* raw)
+static inline void induct_view_validate_handlers(reduct_t* reduct, reduct_handle_t handle, induct_widget_raw_t* raw)
 {
 #define INDUCT_VIEW_VALIDATE_HANDLER(_field, _name) \
     do \
     { \
-        REDUCT_ERROR_ASSERT(reduct, \
-            REDUCT_HANDLE_IS_NIL(raw->_field) || REDUCT_HANDLE_IS_CALLABLE(reduct, raw->_field), \
-            "induct: view: '" _name "' must be callable"); \
+        if (!REDUCT_HANDLE_IS_NIL(raw->_field) && !REDUCT_HANDLE_IS_CALLABLE(reduct, raw->_field)) \
+        { \
+            REDUCT_ERROR_THROW_AT(reduct, handle, \
+                "induct: view: '" _name "' must be callable"); \
+        } \
     } while (0)
 
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onClick, "on-click");
@@ -234,7 +237,7 @@ static inline void induct_view_parse(reduct_t* reduct, induct_widget_t* root, re
     reduct_schema_apply(reduct, root->ctx->schemaId, handle,
         REDUCT_SCHEMA_APPLY_STRICT_KEYS | REDUCT_SCHEMA_APPLY_STRICT_VALUES, out);
 
-    induct_view_validate_handlers(reduct, out);
+    induct_view_validate_handlers(reduct, handle, out);
     induct_view_finalize(root, out);
 }
 
@@ -390,7 +393,7 @@ reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_t* root)
     return induct_view_ui_state_ctx(reduct, root->ctx);
 }
 
-void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
+bool induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
     induct_widget_t** root)
 {
     assert(reduct != NULL);
@@ -401,25 +404,40 @@ void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_
         *root = induct_widget_new(reduct, NULL);
     }
 
-    reduct_handle_t uiState = induct_view_ui_state_ctx(reduct, (*root)->ctx);
+    reduct_error_t error = REDUCT_ERROR();
 
-    reduct_handle_t input = uiState;
-    if (REDUCT_HANDLE_IS_LIST(state))
+    REDUCT_ERROR_TRY(reduct, &error)
     {
-        reduct_handle_t argv[2] = {state, uiState};
-        input = reduct_merge(reduct, 2, argv);
+        reduct_handle_t uiState = induct_view_ui_state_ctx(reduct, (*root)->ctx);
+
+        reduct_handle_t input = uiState;
+        if (REDUCT_HANDLE_IS_LIST(state))
+        {
+            reduct_handle_t argv[2] = {state, uiState};
+            input = reduct_merge(reduct, 2, argv);
+        }
+
+        reduct_handle_t result = reduct_eval_call(reduct, callable, 1, &input);
+
+        if (!REDUCT_HANDLE_IS_NIL((*root)->ctx->lastModel))
+        {
+            REDUCT_HANDLE_RELEASE(reduct, (*root)->ctx->lastModel);
+        }
+        (*root)->ctx->lastModel = result;
+        REDUCT_HANDLE_RETAIN(reduct, (*root)->ctx->lastModel);
+
+        induct_view_update(reduct, result, *root, now);
     }
 
-    reduct_handle_t result = reduct_eval_call(reduct, callable, 1, &input);
-
-    if (!REDUCT_HANDLE_IS_NIL((*root)->ctx->lastModel))
+    if (!REDUCT_ERROR_SUCCESS(&error))
     {
-        REDUCT_HANDLE_RELEASE(reduct, (*root)->ctx->lastModel);
-    }
-    (*root)->ctx->lastModel = result;
-    REDUCT_HANDLE_RETAIN(reduct, (*root)->ctx->lastModel);
+        fprintf(stderr, "induct: view: skipping the frame\n");
+        reduct_error_print(&error, stderr);
 
-    induct_view_update(reduct, result, *root, now);
+        return false;
+    }
+
+    return true;
 }
 
 #define INDUCT_VIEW_CLICK_TIME 400000000ULL
@@ -902,6 +920,14 @@ static reduct_handle_t induct_test_view_callable(reduct_t* reduct, size_t argc, 
     return inductTestViewModel;
 }
 
+static reduct_handle_t induct_test_view_throw(reduct_t* reduct, size_t argc, reduct_handle_t* argv)
+{
+    (void)argc;
+    (void)argv;
+    REDUCT_ERROR_THROW(reduct, "induct test: the view threw");
+    return REDUCT_HANDLE_NIL(reduct);
+}
+
 static reduct_handle_t induct_test_view_handler(reduct_t* reduct, size_t argc, reduct_handle_t* argv)
 {
     (void)reduct;
@@ -1006,7 +1032,7 @@ INDUCT_TEST_DEFINE(view_call_updates_tree)
     induct_widget_free(root);
 }
 
-INDUCT_TEST_DEFINE(view_call_invalid_enum)
+INDUCT_TEST_DEFINE(view_call_invalid_model)
 {
     reduct_t* reduct = inductTestReduct;
 
@@ -1014,20 +1040,75 @@ INDUCT_TEST_DEFINE(view_call_invalid_enum)
     REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
 
     induct_widget_t* root = NULL;
+    volatile bool failed = false;
     reduct_error_t error = REDUCT_ERROR();
     REDUCT_ERROR_TRY(reduct, &error)
     {
-        induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable),
+        failed = !induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable),
             REDUCT_HANDLE_NIL(reduct), 0, &root);
     }
 
-    INDUCT_TEST_ASSERT(!REDUCT_ERROR_SUCCESS(&error));
+    INDUCT_TEST_ASSERT(REDUCT_ERROR_SUCCESS(&error));
+    INDUCT_TEST_ASSERT(failed);
+    INDUCT_TEST_ASSERT(root->children == NULL);
 
     REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
-    if (root != NULL)
-    {
-        induct_widget_free(root);
-    }
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_call_error_skips_frame)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    reduct_handle_t childModel =
+        induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "child"), NULL);
+    reduct_handle_t children = REDUCT_HANDLE_FROM_LIST(reduct_list_new_handles(reduct, 1, &childModel));
+    inductTestViewModel = induct_test_view_alist(reduct, "children", children, NULL);
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    induct_widget_t* root = NULL;
+    INDUCT_TEST_ASSERT(induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable),
+        REDUCT_HANDLE_NIL(reduct), 0, &root));
+
+    induct_widget_t* child = root->children;
+    INDUCT_TEST_ASSERT(child != NULL);
+
+    INDUCT_TEST_ASSERT(!induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_throw),
+        REDUCT_HANDLE_NIL(reduct), 0, &root));
+    INDUCT_TEST_ASSERT(root->children == child);
+
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_call_error_recovers)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    inductTestViewModel = induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "before"), NULL);
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    induct_widget_t* root = NULL;
+    INDUCT_TEST_ASSERT(induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable),
+        REDUCT_HANDLE_NIL(reduct), 0, &root));
+
+    INDUCT_TEST_ASSERT(!induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_throw),
+        REDUCT_HANDLE_NIL(reduct), 0, &root));
+
+    reduct_handle_t nextModel =
+        induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "after"), NULL);
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    inductTestViewModel = nextModel;
+    REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
+
+    INDUCT_TEST_ASSERT(induct_view_call(reduct, REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_callable),
+        REDUCT_HANDLE_NIL(reduct), 0, &root));
+
+    INDUCT_TEST_ASSERT(root->id != NULL);
+    INDUCT_TEST_ASSERT(reduct_atom_is_equal(root->id, "after", 5));
+
+    REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
+    induct_widget_free(root);
 }
 
 INDUCT_TEST_DEFINE(view_input_ui_state)

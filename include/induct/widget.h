@@ -382,6 +382,9 @@ void induct_widget_handlers_clear(reduct_t* reduct, induct_widget_handlers_t* ha
 /**
  * @brief Set the event handlers of a widget.
  *
+ * @note Every handler must be either `nil` or callable. A zero-initialized handler structure is not
+ * the same as a structure without handlers.
+ *
  * @param widget Pointer to the widget to set the handlers of.
  * @param handlers Pointer to the handlers to apply.
  */

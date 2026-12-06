@@ -6,6 +6,7 @@
 #include <induct/widget.h>
 
 #include <float.h>
+#include <stdbool.h>
 
 /**
  * @file view.h
@@ -435,12 +436,14 @@
  * - **Values:** `visible`, `hidden`
  * - **Initial:** `visible`
  * - **Required:** No
- * 
+ *
  * @{
  */
 
 /**
  * @brief Call a view function and update the widget tree.
+ *
+ * @note Errors thrown by the view, and errors raised while applying the model it returned, are caught and printed rather than propagated.
  *
  * @param reduct Pointer to the Reduct structure.
  * @param callable Handle to the view function to call.
@@ -448,8 +451,10 @@
  * @param now The current monotonic time in nanoseconds, used to start transitions on changed properties.
  * @param root Output pointer to the root of a widget tree, this tree will be updated to the new widget tree, can be
  * `NULL`.
+ * @return `true` if the view returned and the tree was updated, `false` if the view failed and the frame should be
+ * skipped.
  */
-void induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
+bool induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_t state, uint64_t now,
     induct_widget_t** root);
 
 /**

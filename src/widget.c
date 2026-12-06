@@ -488,6 +488,14 @@ void induct_widget_set_handlers(induct_widget_t* widget, const induct_widget_han
         return;
     }
 
+#ifndef NDEBUG
+    for (size_t i = 0; i < sizeof(induct_widget_handlers_t) / sizeof(reduct_handle_t); i++)
+    {
+        reduct_handle_t handler = ((const reduct_handle_t*)handlers)[i];
+        assert(REDUCT_HANDLE_IS_NIL(handler) || REDUCT_HANDLE_IS_CALLABLE(widget->ctx->reduct, handler));
+    }
+#endif
+
     widget->handlers = *handlers;
 }
 
