@@ -63,7 +63,7 @@ static void induct_renderer_draw_widget_recursive(induct_renderer_t* renderer, i
         induct_font_get_metrics(widget->ctx->font, props.fontSize, &metrics);
 
         induct_rect_t textBox;
-        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, widget->content->length,
+        induct_font_measure(widget->ctx->font, props.fontSize, widget->content->chars, widget->content->length,
             &textBox);
         const double textWidth = INDUCT_RECT_WIDTH(textBox);
         const double textHeight = metrics.ascent + metrics.descent;
@@ -107,7 +107,7 @@ static void induct_renderer_draw_widget_recursive(induct_renderer_t* renderer, i
         induct_renderer_push_blend_mode(renderer, INDUCT_BLEND_ALPHA);
         induct_renderer_draw_text(renderer, widget->ctx->font, props.fontSize,
             clip.left + (column ? crossOffset : mainOffset),
-            clip.top + (column ? mainOffset : crossOffset) + metrics.ascent, widget->content->string,
+            clip.top + (column ? mainOffset : crossOffset) + metrics.ascent, widget->content->chars,
             widget->content->length, props.color);
         induct_renderer_pop_blend_mode(renderer);
         induct_renderer_pop_clip(renderer);

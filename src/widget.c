@@ -367,7 +367,7 @@ void induct_widget_free(induct_widget_t* widget)
     assert(widget->ctx != NULL);
     assert(widget->ctx->reduct != NULL);
 
-    reduct_atom_release(widget->ctx->reduct, widget->id);
+    reduct_string_release(widget->ctx->reduct, widget->id);
 
     if (widget->ctx->hovered == widget)
     {
@@ -440,20 +440,20 @@ void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out
     }
 }
 
-void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id)
+void induct_widget_set_id(induct_widget_t* widget, reduct_string_t* id)
 {
     if (widget == NULL || widget->id == id)
     {
         return;
     }
 
-    reduct_atom_t* old = widget->id;
+    reduct_string_t* old = widget->id;
     widget->id = id;
-    reduct_atom_retain(widget->ctx->reduct, id);
-    reduct_atom_release(widget->ctx->reduct, old);
+    reduct_string_retain(widget->ctx->reduct, id);
+    reduct_string_release(widget->ctx->reduct, old);
 }
 
-void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content)
+void induct_widget_set_content(induct_widget_t* widget, reduct_string_t* content)
 {
     if (widget == NULL)
     {

@@ -173,7 +173,7 @@ static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizon
         if (widget->content != NULL && widget->ctx->font != NULL)
         {
             induct_rect_t box;
-            induct_font_measure(widget->ctx->font, props.fontSize, widget->content->string, widget->content->length,
+            induct_font_measure(widget->ctx->font, props.fontSize, widget->content->chars, widget->content->length,
                 &box);
             size = horizontal ? INDUCT_RECT_WIDTH(box) : INDUCT_RECT_HEIGHT(box);
         }

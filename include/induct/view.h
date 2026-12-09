@@ -136,7 +136,7 @@
  *
  * A unique identifier for the widget.
  *
- * - **Value:** atom
+ * - **Value:** string
  * - **Initial:** None
  * - **Required:** No
  *
@@ -367,7 +367,7 @@
  *
  * Text content of the widget.
  *
- * - **Value:** atom
+ * - **Value:** string
  * - **Initial:** None
  * - **Required:** No
  *
@@ -412,7 +412,7 @@
  *
  * ## transition-easing
  *
- * - **Value:** atom
+ * - **Value:** string
  * - **Values:** `linear`, `ease-in`, `ease-out`, `ease-in-out`
  * - **Initial:** `ease-in-out` when `transition` is positive, `linear` otherwise
  * - **Required:** No
@@ -432,7 +432,7 @@
  * 
  * ## overflow
  * 
- * - **Value:** atom
+ * - **Value:** string
  * - **Values:** `visible`, `hidden`
  * - **Initial:** `visible`
  * - **Required:** No

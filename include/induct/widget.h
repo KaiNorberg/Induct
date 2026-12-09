@@ -292,8 +292,8 @@ typedef enum induct_dirty
  */
 typedef struct induct_widget
 {
-    reduct_atom_t* id;
-    reduct_atom_t* content;
+    reduct_string_t* id;
+    reduct_string_t* content;
     induct_widget_handlers_t handlers;
     induct_rect_t layout; ///< The box of the widget computed by `induct_format_layout()`.
     induct_dirty_t dirty;
@@ -356,20 +356,20 @@ void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags);
 /**
  * @brief Set the ID of a widget.
  *
- * The widget retains the new ID atom and releases the previous one.
+ * The widget retains the new ID string and releases the previous one.
  *
  * @param widget Pointer to the `induct_widget_t`.
- * @param id The new ID atom, can be `NULL`.
+ * @param id The new ID string, can be `NULL`.
  */
-void induct_widget_set_id(induct_widget_t* widget, reduct_atom_t* id);
+void induct_widget_set_id(induct_widget_t* widget, reduct_string_t* id);
 
 /**
  * @brief Set the text content of a widget.
  *
  * @param widget Pointer to the widget to set the content of.
- * @param content Pointer to the interned atom holding the content, can be `NULL`.
+ * @param content Pointer to the interned string holding the content, can be `NULL`.
  */
-void induct_widget_set_content(induct_widget_t* widget, reduct_atom_t* content);
+void induct_widget_set_content(induct_widget_t* widget, reduct_string_t* content);
 
 /**
  * @brief Initialize all event handlers of a handler structure to `nil`.

@@ -17,7 +17,7 @@
     (induct.vstack
         (induct.text
             ("id" "text")
-            ("content" state.counter)
+            ("content" (string state.counter))
             ("background" 0xFF_00_00_00)
             ("font-size" 124)
             ("flex-grow" 2)

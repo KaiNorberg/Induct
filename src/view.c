@@ -9,8 +9,8 @@
 
 typedef struct induct_widget_raw
 {
-    reduct_atom_t* id;
-    reduct_atom_t* content;
+    reduct_string_t* id;
+    reduct_string_t* content;
     reduct_list_t* children;
     induct_widget_handlers_t handlers;
     induct_widget_props_t props;
@@ -83,8 +83,8 @@ static const reduct_schema_enum_t inductViewTransitionEasingEntries[] = {
 static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
 {
 static reduct_schema_t schema[] = {
-    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "id", id, ATOM),
-    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "content", content, ATOM),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "id", id, STRING),
+    REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "content", content, STRING),
     REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "min-width", props.minWidth, FLOAT),
     REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "max-width", props.maxWidth, FLOAT),
     REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "width", props.width, FLOAT),
@@ -194,11 +194,11 @@ static inline void induct_view_finalize(induct_widget_t* root, induct_widget_raw
 
     if (raw->id != NULL)
     {
-        raw->id = reduct_atom_ensure_interned(reduct, raw->id);
+        raw->id = reduct_string_ensure_interned(reduct, raw->id);
     }
     if (raw->content != NULL)
     {
-        raw->content = reduct_atom_ensure_interned(reduct, raw->content);
+        raw->content = reduct_string_ensure_interned(reduct, raw->content);
     }
 
     if (raw->props.transitionEasing == INDUCT_VIEW_EASING_UNSET)
@@ -285,7 +285,7 @@ static inline void induct_view_update(reduct_t* reduct, reduct_handle_t handle, 
     }
 }
 
-static reduct_atom_t* induct_view_nearest_id(induct_widget_t* widget)
+static reduct_string_t* induct_view_nearest_id(induct_widget_t* widget)
 {
     for (induct_widget_t* current = widget; current != NULL; current = current->parent)
     {
@@ -371,14 +371,14 @@ void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_win
 
 static reduct_handle_t induct_view_ui_state_ctx(reduct_t* reduct, induct_widget_ctx_t* ctx)
 {
-    reduct_atom_t* hoverId = induct_view_nearest_id(ctx->hovered);
-    reduct_atom_t* activeId = induct_view_nearest_id(ctx->active);
-    reduct_atom_t* focusId = induct_view_nearest_id(ctx->focused);
+    reduct_string_t* hoverId = induct_view_nearest_id(ctx->hovered);
+    reduct_string_t* activeId = induct_view_nearest_id(ctx->active);
+    reduct_string_t* focusId = induct_view_nearest_id(ctx->focused);
 
     return REDUCT_HANDLE_CREATE_ALIST(reduct, 6, "ui-hover-id",
-        (hoverId != NULL) ? REDUCT_HANDLE_FROM_ATOM(hoverId) : REDUCT_HANDLE_NIL(reduct), "ui-active-id",
-        (activeId != NULL) ? REDUCT_HANDLE_FROM_ATOM(activeId) : REDUCT_HANDLE_NIL(reduct), "ui-focus-id",
-        (focusId != NULL) ? REDUCT_HANDLE_FROM_ATOM(focusId) : REDUCT_HANDLE_NIL(reduct), "ui-mouse-x",
+        (hoverId != NULL) ? REDUCT_HANDLE_FROM_STRING(hoverId) : REDUCT_HANDLE_NIL(reduct), "ui-active-id",
+        (activeId != NULL) ? REDUCT_HANDLE_FROM_STRING(activeId) : REDUCT_HANDLE_NIL(reduct), "ui-focus-id",
+        (focusId != NULL) ? REDUCT_HANDLE_FROM_STRING(focusId) : REDUCT_HANDLE_NIL(reduct), "ui-mouse-x",
         REDUCT_HANDLE_FROM_NUMBER(ctx->mouseX), "ui-mouse-y", REDUCT_HANDLE_FROM_NUMBER(ctx->mouseY),
         "ui-mouse-pressed", REDUCT_HANDLE_FROM_BOOL(reduct, ctx->mousePressed));
 }
@@ -898,8 +898,8 @@ static reduct_handle_t induct_test_view_lookup(reduct_t* reduct, reduct_handle_t
             continue;
         }
 
-        reduct_atom_t* entryKey = REDUCT_HANDLE_TO_ATOM(entries->handles[0]);
-        if (reduct_atom_is_equal(entryKey, key, strlen(key)))
+        reduct_string_t* entryKey = REDUCT_HANDLE_TO_STRING(entries->handles[0]);
+        if (reduct_string_is_equal(entryKey, key, strlen(key)))
         {
             return entries->handles[1];
         }
@@ -970,7 +970,7 @@ INDUCT_TEST_DEFINE(view_call_builds_tree)
     reduct_t* reduct = inductTestReduct;
 
     reduct_handle_t childModel = induct_test_view_alist(reduct, "id", REDUCT_HANDLE_CREATE_STRING(reduct, "btn"),
-        "flex-basis", REDUCT_HANDLE_CREATE_NUMBER(reduct, 50.0), NULL);
+        "flex-basis", REDUCT_HANDLE_FROM_NUMBER(50.0), NULL);
     reduct_handle_t children = REDUCT_HANDLE_FROM_LIST(reduct_list_new_handles(reduct, 1, &childModel));
     inductTestViewModel = induct_test_view_alist(reduct, "flex-direction",
         REDUCT_HANDLE_CREATE_STRING(reduct, "column"), "children", children, NULL);
@@ -987,7 +987,7 @@ INDUCT_TEST_DEFINE(view_call_builds_tree)
 
     induct_widget_t* child = root->children;
     INDUCT_TEST_ASSERT(child->id != NULL);
-    INDUCT_TEST_ASSERT(reduct_atom_is_equal(child->id, "btn", 3));
+    INDUCT_TEST_ASSERT(reduct_string_is_equal(child->id, "btn", 3));
     INDUCT_TEST_ASSERT_NEAR(child->animTarget.flexBasis, 50.0, 0.000001);
 
     REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
@@ -1105,7 +1105,7 @@ INDUCT_TEST_DEFINE(view_call_error_recovers)
         REDUCT_HANDLE_NIL(reduct), 0, &root));
 
     INDUCT_TEST_ASSERT(root->id != NULL);
-    INDUCT_TEST_ASSERT(reduct_atom_is_equal(root->id, "after", 5));
+    INDUCT_TEST_ASSERT(reduct_string_is_equal(root->id, "after", 5));
 
     REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
     induct_widget_free(root);
@@ -1117,7 +1117,7 @@ INDUCT_TEST_DEFINE(view_input_ui_state)
 
     induct_widget_t* root = induct_widget_new(reduct, NULL);
     induct_widget_t* child = induct_widget_new(reduct, root);
-    reduct_atom_t* id = reduct_atom_lookup(reduct, "panel", 5, REDUCT_ATOM_LOOKUP_NONE);
+    reduct_string_t* id = reduct_string_lookup(reduct, "panel", 5, REDUCT_STRING_LOOKUP_NONE);
     induct_widget_set_id(child, id);
 
     root->layout = INDUCT_RECT(0, 0, 200, 100);
@@ -1131,15 +1131,15 @@ INDUCT_TEST_DEFINE(view_input_ui_state)
     INDUCT_TEST_ASSERT((root->condition & INDUCT_WIDGET_CONDITION_HOVERED) != 0);
 
     reduct_handle_t uiState = induct_view_ui_state(reduct, root);
-    INDUCT_TEST_ASSERT_NEAR(reduct_handle_as_number(reduct, induct_test_view_lookup(reduct, uiState, "ui-mouse-x")),
+    INDUCT_TEST_ASSERT_NEAR(reduct_handle_require_number(reduct, induct_test_view_lookup(reduct, uiState, "ui-mouse-x")),
         25.0, 0.000001);
     INDUCT_TEST_ASSERT(REDUCT_HANDLE_IS_NUMBER(REDUCT_HANDLE_FROM_BOOL(reduct, true))
-            ? reduct_handle_as_number(reduct, induct_test_view_lookup(reduct, uiState, "ui-mouse-pressed")) == 1.0
+            ? reduct_handle_require_number(reduct, induct_test_view_lookup(reduct, uiState, "ui-mouse-pressed")) == 1.0
             : false);
 
     reduct_handle_t hoverId = induct_test_view_lookup(reduct, uiState, "ui-hover-id");
     INDUCT_TEST_ASSERT(!REDUCT_HANDLE_IS_NIL(hoverId));
-    INDUCT_TEST_ASSERT(REDUCT_HANDLE_TO_ATOM(hoverId) == id);
+    INDUCT_TEST_ASSERT(REDUCT_HANDLE_TO_STRING(hoverId) == id);
 
     input.mouseInside = false;
     input.mousePressed = false;
@@ -1173,7 +1173,7 @@ INDUCT_TEST_DEFINE(view_dispatch_click)
     induct_widget_set_handlers(child, &handlers);
 
     inductTestViewHandlerCalls = 0;
-    inductTestViewHandlerResult = REDUCT_HANDLE_CREATE_NUMBER(reduct, 42.0);
+    inductTestViewHandlerResult = REDUCT_HANDLE_FROM_NUMBER(42.0);
 
     induct_window_event_t events[2] = {0};
     events[0].type = INDUCT_WINDOW_EVENT_BUTTON;
@@ -1190,7 +1190,7 @@ INDUCT_TEST_DEFINE(view_dispatch_click)
     reduct_handle_t state = induct_view_dispatch(reduct, root, events, 2, REDUCT_HANDLE_NIL(reduct), 1000000000);
 
     INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
-    INDUCT_TEST_ASSERT_NEAR(reduct_handle_as_number(reduct, state), 42.0, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(reduct_handle_require_number(reduct, state), 42.0, 0.000001);
     INDUCT_TEST_ASSERT(root->ctx->active == NULL);
 
     inductTestViewHandlerCalls = 0;

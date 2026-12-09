@@ -22,7 +22,7 @@
     (def id (concat "item-" label))
     (induct.text
         ("id"       id)
-        ("content"  label)
+        ("content" label)
         ("background"
             (match state.ui-focus-id
                 (id induct.base03)

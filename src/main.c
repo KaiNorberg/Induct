@@ -153,10 +153,10 @@ reduct_handle_t reduct_module_init(reduct_t* reduct)
 #endif
 
     static reduct_schema_t schema[] = {
-        REDUCT_SCHEMA_FIELD(induct_config_t, "surface", surface, STRING),
-        REDUCT_SCHEMA_FIELD(induct_config_t, "renderer", renderer, STRING),
-        REDUCT_SCHEMA_FIELD(induct_config_t, "title", title, STRING),
-        REDUCT_SCHEMA_FIELD(induct_config_t, "font", font, STRING),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "surface", surface, CSTR),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "renderer", renderer, CSTR),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "title", title, CSTR),
+        REDUCT_SCHEMA_FIELD(induct_config_t, "font", font, CSTR),
         REDUCT_SCHEMA_FIELD(induct_config_t, "width", width, INT),
         REDUCT_SCHEMA_FIELD(induct_config_t, "height", height, INT),
     };
