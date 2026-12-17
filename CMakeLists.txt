@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(induct VERSION 3.0.0 LANGUAGES C)
+project(induct VERSION 4.0.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -29,9 +29,10 @@ if(ipo_supported)
 endif()
 
 set(INDUCT_SOURCES
+    src/cache.c
     src/format.c
-    src/font.c
     src/main.c
+    src/paint.c
     src/window.c
     src/renderer_software.c
     src/renderer.c
@@ -56,10 +57,19 @@ if(UNIX AND NOT APPLE)
     find_package(X11 REQUIRED)
     target_include_directories(induct PRIVATE ${X11_INCLUDE_DIR})
     target_link_libraries(induct PRIVATE ${X11_LIBRARIES})
+
+    if(X11_Xrender_FOUND)
+        target_include_directories(induct PRIVATE ${X11_Xrender_INCLUDE_PATH})
+        target_link_libraries(induct PRIVATE ${X11_Xrender_LIB})
+        target_compile_definitions(induct PRIVATE INDUCT_HAVE_XRENDER=1)
+    endif()
 endif()
 
 find_package(Freetype REQUIRED)
 target_link_libraries(induct PRIVATE Freetype::Freetype)
+
+find_package(PNG REQUIRED)
+target_link_libraries(induct PRIVATE PNG::PNG)
 
 target_include_directories(induct PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -80,7 +90,9 @@ endif()
 
 option(INDUCT_BUILD_TESTS "Compile the induct test suite into the module" OFF)
 if(INDUCT_BUILD_TESTS)
-    target_compile_definitions(induct PRIVATE INDUCT_TESTING)
+    target_compile_definitions(induct PRIVATE INDUCT_TESTING
+        INDUCT_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    )
 endif()
 
 if(NOT WIN32)

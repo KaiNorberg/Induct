@@ -1,4 +1,5 @@
 #include <induct/defs.h>
+#include <induct/renderer.h>
 #include <induct/window.h>
 #include <reduct/defs.h>
 
@@ -7,7 +8,12 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/cursorfont.h>
 #include <X11/extensions/XShm.h>
+
+#ifdef INDUCT_HAVE_XRENDER
+#include <X11/extensions/Xrender.h>
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +21,8 @@
 #include <sys/ipc.h>
 #include <sys/select.h>
 #include <sys/shm.h>
+
+#define INDUCT_CURSOR_MAX_SIZE 128
 
 #define INDUCT_X_EVENT_MASK \
     (ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | \
@@ -52,6 +60,16 @@ struct induct_window
     Atom wmDeleteWindow;
     induct_window_event_t events[INDUCT_WINDOW_MAX_EVENTS];
     size_t eventCount;
+
+    Cursor shapeCursors[INDUCT_CURSOR_COUNT];
+    bool shapeCursorCreated[INDUCT_CURSOR_COUNT];
+    Cursor imageCursor;
+    char* cursorImage;
+    double cursorHotspotX;
+    double cursorHotspotY;
+    induct_cursor_shape_t currentShape;
+    bool hasCursor;
+    bool xrender;
 };
 
 static void induct_window_push_event(induct_window_t* window, const induct_window_event_t* event)
@@ -67,6 +85,337 @@ static void induct_window_push_event(induct_window_t* window, const induct_windo
 
     memmove(&window->events[0], &window->events[1], sizeof(induct_window_event_t) * (INDUCT_WINDOW_MAX_EVENTS - 1));
     window->events[INDUCT_WINDOW_MAX_EVENTS - 1] = *event;
+}
+
+static unsigned int induct_window_cursor_shape_to_xc(induct_cursor_shape_t shape)
+{
+    switch (shape)
+    {
+    case INDUCT_CURSOR_AUTO:
+    case INDUCT_CURSOR_DEFAULT:
+    case INDUCT_CURSOR_CONTEXT_MENU:
+    case INDUCT_CURSOR_ALIAS:
+    case INDUCT_CURSOR_COPY:
+        return XC_left_ptr;
+    case INDUCT_CURSOR_HELP:
+        return XC_question_arrow;
+    case INDUCT_CURSOR_POINTER:
+        return XC_hand2;
+    case INDUCT_CURSOR_PROGRESS:
+    case INDUCT_CURSOR_WAIT:
+        return XC_watch;
+    case INDUCT_CURSOR_CELL:
+        return XC_plus;
+    case INDUCT_CURSOR_CROSSHAIR:
+        return XC_crosshair;
+    case INDUCT_CURSOR_TEXT:
+    case INDUCT_CURSOR_VERTICAL_TEXT:
+        return XC_xterm;
+    case INDUCT_CURSOR_MOVE:
+    case INDUCT_CURSOR_ALL_SCROLL:
+        return XC_fleur;
+    case INDUCT_CURSOR_NO_DROP:
+    case INDUCT_CURSOR_NOT_ALLOWED:
+        return XC_X_cursor;
+    case INDUCT_CURSOR_GRAB:
+    case INDUCT_CURSOR_GRABBING:
+        return XC_hand1;
+    case INDUCT_CURSOR_E_RESIZE:
+    case INDUCT_CURSOR_W_RESIZE:
+    case INDUCT_CURSOR_EW_RESIZE:
+    case INDUCT_CURSOR_COL_RESIZE:
+        return XC_sb_h_double_arrow;
+    case INDUCT_CURSOR_N_RESIZE:
+    case INDUCT_CURSOR_S_RESIZE:
+    case INDUCT_CURSOR_NS_RESIZE:
+    case INDUCT_CURSOR_ROW_RESIZE:
+        return XC_sb_v_double_arrow;
+    case INDUCT_CURSOR_NE_RESIZE:
+    case INDUCT_CURSOR_SW_RESIZE:
+    case INDUCT_CURSOR_NESW_RESIZE:
+        return XC_top_right_corner;
+    case INDUCT_CURSOR_NW_RESIZE:
+    case INDUCT_CURSOR_SE_RESIZE:
+    case INDUCT_CURSOR_NWSE_RESIZE:
+        return XC_top_left_corner;
+    case INDUCT_CURSOR_ZOOM_IN:
+        return XC_plus;
+    case INDUCT_CURSOR_ZOOM_OUT:
+    default:
+        return XC_left_ptr;
+    }
+}
+
+static Cursor induct_window_create_hidden_cursor(induct_window_t* window)
+{
+    static const char bits[] = {0};
+
+    Pixmap pixmap = XCreateBitmapFromData(window->display, window->handle, bits, 1, 1);
+    if (pixmap == None)
+    {
+        return None;
+    }
+
+    XColor black;
+    memset(&black, 0, sizeof(black));
+
+    Cursor cursor = XCreatePixmapCursor(window->display, pixmap, pixmap, &black, &black, 0, 0);
+    XFreePixmap(window->display, pixmap);
+
+    return cursor;
+}
+
+static Cursor induct_window_create_mask_cursor(induct_window_t* window, const induct_image_data_t* image, int32_t xhot,
+    int32_t yhot)
+{
+    const size_t stride = ((size_t)image->width + 7) / 8;
+    char* bits = calloc(stride * (size_t)image->height, 1);
+    if (bits == NULL)
+    {
+        return None;
+    }
+
+    for (uint32_t y = 0; y < image->height; y++)
+    {
+        for (uint32_t x = 0; x < image->width; x++)
+        {
+            if (image->pixels[(size_t)y * image->width + x].a >= 128)
+            {
+                bits[(size_t)y * stride + x / 8] |= (char)(1u << (x % 8));
+            }
+        }
+    }
+
+    Pixmap source = XCreateBitmapFromData(window->display, window->handle, bits, image->width, image->height);
+    Pixmap mask = XCreateBitmapFromData(window->display, window->handle, bits, image->width, image->height);
+    free(bits);
+
+    if (source == None || mask == None)
+    {
+        if (source != None)
+        {
+            XFreePixmap(window->display, source);
+        }
+        if (mask != None)
+        {
+            XFreePixmap(window->display, mask);
+        }
+        return None;
+    }
+
+    XColor white;
+    memset(&white, 0, sizeof(white));
+    white.red = 0xFFFF;
+    white.green = 0xFFFF;
+    white.blue = 0xFFFF;
+    white.flags = DoRed | DoGreen | DoBlue;
+
+    Cursor cursor = XCreatePixmapCursor(window->display, source, mask, &white, &white, (uint32_t)xhot, (uint32_t)yhot);
+
+    XFreePixmap(window->display, source);
+    XFreePixmap(window->display, mask);
+
+    return cursor;
+}
+
+#ifdef INDUCT_HAVE_XRENDER
+static Cursor induct_window_create_argb_cursor(induct_window_t* window, const induct_image_data_t* image, int32_t xhot,
+    int32_t yhot)
+{
+    const size_t count = (size_t)image->width * (size_t)image->height;
+    uint8_t* buffer = malloc(count * 4);
+    if (buffer == NULL)
+    {
+        return None;
+    }
+
+    for (size_t i = 0; i < count; i++)
+    {
+        const induct_pixel_t pixel = image->pixels[i];
+        buffer[i * 4 + 0] = (uint8_t)((uint32_t)pixel.b * pixel.a / 255);
+        buffer[i * 4 + 1] = (uint8_t)((uint32_t)pixel.g * pixel.a / 255);
+        buffer[i * 4 + 2] = (uint8_t)((uint32_t)pixel.r * pixel.a / 255);
+        buffer[i * 4 + 3] = pixel.a;
+    }
+
+    XImage* data = XCreateImage(window->display, window->visual, 32, ZPixmap, 0, (char*)buffer, image->width,
+        image->height, 32, 0);
+    if (data == NULL)
+    {
+        free(buffer);
+        return None;
+    }
+
+    Pixmap pixmap = XCreatePixmap(window->display, window->handle, image->width, image->height, 32);
+    GC gc = XCreateGC(window->display, pixmap, 0, NULL);
+
+    XPutImage(window->display, pixmap, gc, data, 0, 0, 0, 0, image->width, image->height);
+
+    data->data = NULL;
+    XDestroyImage(data);
+    free(buffer);
+
+    XRenderPictFormat* format = XRenderFindStandardFormat(window->display, PictStandardARGB32);
+    if (format == NULL)
+    {
+        XFreeGC(window->display, gc);
+        XFreePixmap(window->display, pixmap);
+        return None;
+    }
+
+    Picture picture = XRenderCreatePicture(window->display, pixmap, format, 0, NULL);
+    const Cursor cursor = XRenderCreateCursor(window->display, picture, (uint32_t)xhot, (uint32_t)yhot);
+
+    XRenderFreePicture(window->display, picture);
+    XFreeGC(window->display, gc);
+    XFreePixmap(window->display, pixmap);
+
+    return cursor;
+}
+#endif
+
+static Cursor induct_window_create_image_cursor(induct_window_t* window, const char* path, double hotspotX,
+    double hotspotY)
+{
+    induct_image_data_t image = {0};
+    if (!induct_image_load(path, &image))
+    {
+        return None;
+    }
+
+    if (image.width > INDUCT_CURSOR_MAX_SIZE || image.height > INDUCT_CURSOR_MAX_SIZE)
+    {
+        fprintf(stderr, "induct: window: cursor image '%s' is larger than %d pixels\n", path, INDUCT_CURSOR_MAX_SIZE);
+        free(image.pixels);
+        return None;
+    }
+
+    int32_t xhot = (int32_t)hotspotX;
+    int32_t yhot = (int32_t)hotspotY;
+
+    if (xhot < 0)
+    {
+        xhot = 0;
+    }
+    if (yhot < 0)
+    {
+        yhot = 0;
+    }
+    if (xhot > (int32_t)image.width - 1)
+    {
+        xhot = (int32_t)image.width - 1;
+    }
+    if (yhot > (int32_t)image.height - 1)
+    {
+        yhot = (int32_t)image.height - 1;
+    }
+
+    Cursor cursor = None;
+
+#ifdef INDUCT_HAVE_XRENDER
+    if (window->xrender)
+    {
+        cursor = induct_window_create_argb_cursor(window, &image, xhot, yhot);
+    }
+#endif
+
+    if (cursor == None)
+    {
+        cursor = induct_window_create_mask_cursor(window, &image, xhot, yhot);
+    }
+
+    free(image.pixels);
+
+    if (cursor == None)
+    {
+        fprintf(stderr, "induct: window: failed to create a cursor for '%s'\n", path);
+    }
+
+    return cursor;
+}
+
+static void induct_window_apply_shape_cursor(induct_window_t* window, induct_cursor_shape_t shape)
+{
+    if (!window->shapeCursorCreated[shape])
+    {
+        window->shapeCursorCreated[shape] = true;
+        window->shapeCursors[shape] = shape == INDUCT_CURSOR_NONE
+            ? induct_window_create_hidden_cursor(window)
+            : XCreateFontCursor(window->display, induct_window_cursor_shape_to_xc(shape));
+    }
+
+    if (window->shapeCursors[shape] == None)
+    {
+        if (shape == INDUCT_CURSOR_DEFAULT)
+        {
+            return;
+        }
+
+        induct_window_apply_shape_cursor(window, INDUCT_CURSOR_DEFAULT);
+        return;
+    }
+
+    XDefineCursor(window->display, window->handle, window->shapeCursors[shape]);
+}
+
+void induct_window_set_cursor(induct_window_t* window, const induct_cursor_t* cursor)
+{
+    assert(window != NULL);
+    assert(cursor != NULL);
+
+    const induct_cursor_shape_t shape = cursor->shape == INDUCT_CURSOR_INHERIT ? INDUCT_CURSOR_DEFAULT : cursor->shape;
+    const char* image = (cursor->image != NULL && cursor->image[0] != '\0') ? cursor->image : NULL;
+
+    if (window->hasCursor && window->currentShape == shape && window->cursorHotspotX == cursor->hotspotX &&
+        window->cursorHotspotY == cursor->hotspotY &&
+        ((image == NULL && window->cursorImage == NULL) ||
+            (image != NULL && window->cursorImage != NULL && strcmp(window->cursorImage, image) == 0)))
+    {
+        return;
+    }
+
+    free(window->cursorImage);
+    window->cursorImage = NULL;
+
+    if (image != NULL)
+    {
+        const size_t length = strlen(image) + 1;
+        window->cursorImage = malloc(length);
+        if (window->cursorImage == NULL)
+        {
+            REDUCT_ERROR_THROW(window->reduct, "out of memory");
+        }
+        memcpy(window->cursorImage, image, length);
+    }
+
+    window->currentShape = shape;
+    window->cursorHotspotX = cursor->hotspotX;
+    window->cursorHotspotY = cursor->hotspotY;
+    window->hasCursor = true;
+
+    if (image != NULL)
+    {
+        const Cursor created = induct_window_create_image_cursor(window, image, cursor->hotspotX, cursor->hotspotY);
+        if (created != None)
+        {
+            if (window->imageCursor != None)
+            {
+                XFreeCursor(window->display, window->imageCursor);
+            }
+
+            window->imageCursor = created;
+            XDefineCursor(window->display, window->handle, created);
+            return;
+        }
+    }
+
+    if (window->imageCursor != None)
+    {
+        XFreeCursor(window->display, window->imageCursor);
+        window->imageCursor = None;
+    }
+
+    induct_window_apply_shape_cursor(window, shape);
 }
 
 static void induct_window_shm_destroy(induct_window_t* window)
@@ -225,6 +574,11 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 
     XkbSetDetectableAutoRepeat(window->display, True, NULL);
 
+#ifdef INDUCT_HAVE_XRENDER
+    int renderEvent, renderError;
+    window->xrender = XRenderQueryExtension(window->display, &renderEvent, &renderError) ? true : false;
+#endif
+
     XSync(window->display, False);
 
     window->gc = XCreateGC(window->display, window->handle, 0, NULL);
@@ -246,6 +600,21 @@ void induct_window_free(induct_window_t* window)
     if (window->display != NULL)
     {
         induct_window_shm_destroy(window);
+
+        for (size_t i = 0; i < INDUCT_CURSOR_COUNT; i++)
+        {
+            if (window->shapeCursorCreated[i] && window->shapeCursors[i] != None)
+            {
+                XFreeCursor(window->display, window->shapeCursors[i]);
+            }
+        }
+
+        if (window->imageCursor != None)
+        {
+            XFreeCursor(window->display, window->imageCursor);
+        }
+
+        free(window->cursorImage);
 
         if (window->gc != NULL)
         {
@@ -335,7 +704,6 @@ static void induct_window_push_key(induct_window_t* window, XKeyEvent* key, bool
     // Printable ASCII keys map directly to their code point.
     if (keysym >= XK_space && keysym <= XK_asciitilde)
     {
-        // Normalize to lowercase to keep the identifier stable.
         keyId = (induct_key_t)(keysym | 0x20);
     }
     else

@@ -49,6 +49,67 @@ typedef struct induct_window_input
 } induct_window_input_t;
 
 /**
+ * @brief Cursor shapes.
+ * @enum induct_cursor_shape_t
+ *
+ * @see [CSS Basic User Interface Module Level 4](https://drafts.csswg.org/css-ui-4/#cursor),
+ */
+typedef enum induct_cursor_shape
+{
+    INDUCT_CURSOR_INHERIT,
+    INDUCT_CURSOR_AUTO,
+    INDUCT_CURSOR_DEFAULT,
+    INDUCT_CURSOR_NONE,
+    INDUCT_CURSOR_CONTEXT_MENU,
+    INDUCT_CURSOR_HELP,
+    INDUCT_CURSOR_POINTER,
+    INDUCT_CURSOR_PROGRESS,
+    INDUCT_CURSOR_WAIT,
+    INDUCT_CURSOR_CELL,
+    INDUCT_CURSOR_CROSSHAIR,
+    INDUCT_CURSOR_TEXT,
+    INDUCT_CURSOR_VERTICAL_TEXT,
+    INDUCT_CURSOR_ALIAS,
+    INDUCT_CURSOR_COPY,
+    INDUCT_CURSOR_MOVE,
+    INDUCT_CURSOR_NO_DROP,
+    INDUCT_CURSOR_NOT_ALLOWED,
+    INDUCT_CURSOR_GRAB,
+    INDUCT_CURSOR_GRABBING,
+    INDUCT_CURSOR_E_RESIZE,
+    INDUCT_CURSOR_N_RESIZE,
+    INDUCT_CURSOR_NE_RESIZE,
+    INDUCT_CURSOR_NW_RESIZE,
+    INDUCT_CURSOR_S_RESIZE,
+    INDUCT_CURSOR_SE_RESIZE,
+    INDUCT_CURSOR_SW_RESIZE,
+    INDUCT_CURSOR_W_RESIZE,
+    INDUCT_CURSOR_EW_RESIZE,
+    INDUCT_CURSOR_NS_RESIZE,
+    INDUCT_CURSOR_NESW_RESIZE,
+    INDUCT_CURSOR_NWSE_RESIZE,
+    INDUCT_CURSOR_COL_RESIZE,
+    INDUCT_CURSOR_ROW_RESIZE,
+    INDUCT_CURSOR_ALL_SCROLL,
+    INDUCT_CURSOR_ZOOM_IN,
+    INDUCT_CURSOR_ZOOM_OUT,
+    INDUCT_CURSOR_COUNT
+} induct_cursor_shape_t;
+
+/**
+ * @brief Cursor request, sent to the platform when the pointer moves.
+ * @struct induct_cursor_t
+ *
+ */
+typedef struct induct_cursor
+{
+    induct_cursor_shape_t shape; ///< The shape, or the fallback shape when an image is set.
+    const char* image;           ///< Path to a cursor image, or `NULL` to use the shape.
+    double hotspotX;             ///< The hotspot in image pixels, clamped by the backend.
+    double hotspotY;             ///< The hotspot in image pixels, clamped by the backend.
+} induct_cursor_t;
+
+/**
  * @brief Keyboard modifier flags.
  * @enum induct_window_modifiers_t
  *
@@ -178,6 +239,18 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
  * @param window The window to free.
  */
 void induct_window_free(induct_window_t* window);
+
+/**
+ * @brief Set the cursor of the window.
+ *
+ * The request is a shape, an image with a hotspot, or both, in which case the image is used and the shape is the
+ * fallback when the image cannot be loaded. Backends ignore a request identical to the one already applied, so calling
+ * this every frame is cheap. `INDUCT_CURSOR_INHERIT` is treated as `INDUCT_CURSOR_DEFAULT`.
+ *
+ * @param window The window instance.
+ * @param cursor The cursor request.
+ */
+void induct_window_set_cursor(induct_window_t* window, const induct_cursor_t* cursor);
 
 /**
  * @brief Check if the window should close.

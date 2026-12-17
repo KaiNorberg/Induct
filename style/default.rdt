@@ -80,10 +80,13 @@
 (def button (lambda (state *props)
     (def style (list
         ("background"
-            (match props.id
-                (state.ui-active-id button-active-color)
-                (state.ui-hover-id  button-hover-color)
+            (if (none? props.id)
                 button-background-color
+                (match props.id
+                    (state.ui-active-id button-active-color)
+                    (state.ui-hover-id  button-hover-color)
+                    button-background-color
+                )
             )
         )
         ("border-radius"    (list button-radius button-radius button-radius button-radius))
@@ -95,6 +98,7 @@
         ("padding" (list button-padding-x button-padding-y button-padding-x button-padding-y))
 
         ("focusable" true)
+        ("cursor"    "pointer")
 
         ("transition"        150)
         ("transition-easing" "ease-out")

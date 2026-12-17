@@ -6,7 +6,7 @@
     ("title"    "Counter")
     ("width"    200)
     ("height"   350)
-    ("font"     "/usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf")
+    ("font"     "assets/fonts/InductSans-Regular.ttf")
 )))
 
 (def state (

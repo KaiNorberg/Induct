@@ -1,7 +1,6 @@
 #ifndef INDUCT_WIDGET_H
 #define INDUCT_WIDGET_H 1
 
-#include <induct/font.h>
 #include <induct/format.h>
 #include <induct/renderer.h>
 #include <reduct/reduct.h>
@@ -207,6 +206,17 @@ typedef struct
     };
     induct_pixel_t background;
     induct_pixel_t color;
+    induct_pixel_t imageTint;
+    induct_image_fit_t imageFit;
+    induct_cursor_shape_t cursor;
+    union {
+        struct
+        {
+            double cursorHotspotX;
+            double cursorHotspotY;
+        };
+        double cursorHotspot[2];
+    };
     double fontSize;
     bool focusable;
     double transition;
@@ -231,6 +241,18 @@ typedef struct induct_widget_handlers
     reduct_handle_t onKeyDown;
     reduct_handle_t onKeyUp;
 } induct_widget_handlers_t;
+
+/**
+ * @brief Widget painter structure.
+ * @struct induct_widget_painter_t
+ *
+ * @see see [paint.h](@ref paint).
+ */
+typedef struct induct_widget_painter
+{
+    reduct_handle_t function; ///< The native called to paint the widget, or `none` for no painter.
+    reduct_handle_t args;     ///< The argument the painter is called with, or `none`.
+} induct_widget_painter_t;
 
 /**
  * @brief Widget tree context structure.
@@ -260,8 +282,6 @@ typedef struct induct_widget_ctx
     double lastClickX;
     double lastClickY;
     struct induct_widget* lastClickTarget;
-    induct_text_t* text;
-    induct_font_t* font;
     reduct_handle_t lastModel; ///< The result of the last view call, keeps the entire tree alive.
 } induct_widget_ctx_t;
 
@@ -294,7 +314,12 @@ typedef struct induct_widget
 {
     reduct_string_t* id;
     reduct_string_t* content;
+    reduct_string_t* font;  ///< Path to the font content is drawn with, or `NULL` for the default font.
+    reduct_string_t* image; ///< Path to the image drawn in the content box, or `NULL`.
+    reduct_string_t* cursorImage;
     induct_widget_handlers_t handlers;
+    induct_widget_painter_t painter;
+    bool paintFailed;     ///< Whether the painter raised an error, cleared when the painter changes.
     induct_rect_t layout; ///< The box of the widget computed by `induct_format_layout()`.
     induct_dirty_t dirty;
     double intrinsicWidth;  ///< Cached intrinsic width, valid while `INDUCT_DIRTY_MEASURE_WIDTH` is clear.
@@ -354,6 +379,14 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
 void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags);
 
 /**
+ * @brief Get the dirty flags of a widget.
+ *
+ * @param widget Pointer to the `induct_widget_t`, can be `NULL`.
+ * @return The dirty flags of the widget, or `INDUCT_DIRTY_NONE` if the widget is `NULL`.
+ */
+induct_dirty_t induct_widget_dirty(const induct_widget_t* widget);
+
+/**
  * @brief Set the ID of a widget.
  *
  * The widget retains the new ID string and releases the previous one.
@@ -366,23 +399,24 @@ void induct_widget_set_id(induct_widget_t* widget, reduct_string_t* id);
 /**
  * @brief Set the text content of a widget.
  *
+ * The widget retains the new content string and releases the previous one.
+ *
  * @param widget Pointer to the widget to set the content of.
  * @param content Pointer to the interned string holding the content, can be `NULL`.
  */
 void induct_widget_set_content(induct_widget_t* widget, reduct_string_t* content);
 
 /**
- * @brief Initialize all event handlers of a handler structure to `nil`.
+ * @brief Initialize all event handlers of a handler structure to `none`.
  *
- * @param reduct Pointer to the Reduct structure.
  * @param handlers Pointer to the handler structure to initialize.
  */
-void induct_widget_handlers_clear(reduct_t* reduct, induct_widget_handlers_t* handlers);
+void induct_widget_handlers_clear(induct_widget_handlers_t* handlers);
 
 /**
  * @brief Set the event handlers of a widget.
  *
- * @note Every handler must be either `nil` or callable. A zero-initialized handler structure is not
+ * @note Every handler must be either `none` or callable. A zero-initialized handler structure is not
  * the same as a structure without handlers.
  *
  * @param widget Pointer to the widget to set the handlers of.
@@ -391,13 +425,58 @@ void induct_widget_handlers_clear(reduct_t* reduct, induct_widget_handlers_t* ha
 void induct_widget_set_handlers(induct_widget_t* widget, const induct_widget_handlers_t* handlers);
 
 /**
- * @brief Set the text context and font to use for the widget tree.
+ * @brief Initialize a painter to paint nothing.
  *
- * @param root Pointer to the root widget of the tree.
- * @param text Pointer to the global text management context, can be `NULL`.
- * @param font Pointer to the font content is drawn with, can be `NULL`.
+ * @param painter Pointer to the painter structure to initialize.
  */
-void induct_widget_set_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font);
+void induct_widget_painter_clear(induct_widget_painter_t* painter);
+
+/**
+ * @brief Set the painter of a widget.
+ *
+ * The widget retains the new handles and releases the previous ones.
+ *
+ * @see `induct_widget_painter_t`.
+ *
+ * @param widget Pointer to the widget to set the painter of.
+ * @param painter Pointer to the painter to apply.
+ */
+void induct_widget_set_painter(induct_widget_t* widget, const induct_widget_painter_t* painter);
+
+/**
+ * @brief Set the font of a widget, overriding the default font of the renderer.
+ *
+ * The widget retains the new string and releases the previous one.
+ *
+ * @param widget Pointer to the widget to set the font of.
+ * @param font Path to the font file, or `NULL` to use the default font.
+ */
+void induct_widget_set_font(induct_widget_t* widget, reduct_string_t* font);
+
+/**
+ * @brief Set the image of a widget.
+ *
+ * The widget retains the new string and releases the previous one.
+ *
+ * @param widget Pointer to the widget to set the image of.
+ * @param image Path to the image file, or `NULL` to draw no image.
+ */
+void induct_widget_set_image(induct_widget_t* widget, reduct_string_t* image);
+
+/**
+ * @brief Set the cursor image of a widget.
+ *
+ * @param widget The widget.
+ * @param image Path to the cursor image, or `NULL` to clear.
+ */
+void induct_widget_set_cursor_image(induct_widget_t* widget, reduct_string_t* image);
+
+/**
+ * @brief Initialize properties to the values a widget has before any property is set.
+ *
+ * @param props Pointer to the properties to initialize.
+ */
+void induct_widget_props_init(induct_widget_props_t* props);
 
 /**
  * @brief Set the properties of a widget.

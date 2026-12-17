@@ -623,12 +623,12 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
     {
         pixelParts[0] =
             INDUCT_RECT_INTERSECTION(clipped, INDUCT_RECT_FROM_CORNERS(left, top, safeRect.left, safeRect.top));
-        pixelParts[1] = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(safeRect.right, top, right, safeRect.top));
-        pixelParts[2] = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(left, safeRect.bottom, safeRect.left, bottom));
-        pixelParts[3] = INDUCT_RECT_INTERSECTION(clipped,
-            INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.bottom, right, bottom));
+        pixelParts[1] =
+            INDUCT_RECT_INTERSECTION(clipped, INDUCT_RECT_FROM_CORNERS(safeRect.right, top, right, safeRect.top));
+        pixelParts[2] =
+            INDUCT_RECT_INTERSECTION(clipped, INDUCT_RECT_FROM_CORNERS(left, safeRect.bottom, safeRect.left, bottom));
+        pixelParts[3] =
+            INDUCT_RECT_INTERSECTION(clipped, INDUCT_RECT_FROM_CORNERS(safeRect.right, safeRect.bottom, right, bottom));
         pixelPartCount = 4;
 
         induct_software_draw_box_band(target, box,
@@ -942,6 +942,52 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
     }
 }
 
+static void induct_software_draw_circle(induct_renderer_t* renderer, double x, double y, double radius,
+    induct_pixel_t color)
+{
+    /// @todo Implement a proper circle renderer.
+
+    if (radius <= 0.0)
+    {
+        return;
+    }
+
+    induct_box_t box;
+    memset(&box, 0, sizeof(box));
+    box.background = color;
+
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        box.borderRadius[i] = radius;
+    }
+
+    induct_software_draw_box(renderer, INDUCT_RECT_FROM_CENTER(x, y, radius * 2.0, radius * 2.0), &box);
+}
+
+static void induct_software_draw_circle_border(induct_renderer_t* renderer, double x, double y, double radius,
+    double thickness, induct_pixel_t color)
+{
+    /// @todo Implement a proper circle renderer.
+
+    if (radius <= 0.0 || thickness <= 0.0)
+    {
+        return;
+    }
+
+    induct_box_t box;
+    memset(&box, 0, sizeof(box));
+    box.background = INDUCT_PIXEL(0, 0, 0, 0);
+
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        box.borderRadius[i] = radius;
+        box.borderWidth[i] = thickness;
+        box.borderColor[i] = color;
+    }
+
+    induct_software_draw_box(renderer, INDUCT_RECT_FROM_CENTER(x, y, radius * 2.0, radius * 2.0), &box);
+}
+
 static induct_renderer_backend_t softwareBackend = {
     .name = "software",
     .create_instance = induct_software_create_instance,
@@ -963,6 +1009,8 @@ static induct_renderer_backend_t softwareBackend = {
     .draw_rect = induct_software_draw_rect,
     .draw_rect_border = induct_software_draw_rect_border,
     .draw_box = induct_software_draw_box,
+    .draw_circle = induct_software_draw_circle,
+    .draw_circle_border = induct_software_draw_circle_border,
     .draw_texture = induct_software_draw_texture,
 };
 

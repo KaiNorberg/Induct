@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <time.h>
 
+#include "cache.h"
 #include "test.h"
 
 int inductTestFailures = 0;
@@ -317,6 +318,90 @@ INDUCT_TEST_DEFINE(pixel_blend)
     result = INDUCT_PIXEL_BLEND(halfwayBlack, halfwayRed);
     INDUCT_TEST_ASSERT_EQ(result.r, 180);
     INDUCT_TEST_ASSERT_EQ(result.a, 192);
+}
+
+static void induct_test_cache_destroy(void* user, const char* key, void* value)
+{
+    (void)key;
+    (void)value;
+
+    int32_t* counter = user;
+    (*counter)++;
+}
+
+INDUCT_TEST_DEFINE(cache_insert_get_remove)
+{
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, NULL, NULL);
+
+    static int a;
+    static int b;
+
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 0);
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "a", &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "b", &b, 2));
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 2);
+
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 3) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 3) == &b);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "missing", 3) == NULL);
+
+    induct_cache_remove(cache, "a");
+
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 1);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 4) == NULL);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 4) == &b);
+
+    induct_cache_free(cache);
+}
+
+INDUCT_TEST_DEFINE(cache_lru_eviction)
+{
+    int32_t destroyed = 0;
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 2, induct_test_cache_destroy, &destroyed);
+
+    static int a;
+    static int b;
+    static int c;
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "a", &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "b", &b, 2));
+
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 3) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "c", &c, 4));
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 1);
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 2);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 5) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 5) == NULL);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "c", 5) == &c);
+
+    induct_cache_free(cache);
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 3);
+}
+
+INDUCT_TEST_DEFINE(cache_replace_and_clear)
+{
+    int32_t destroyed = 0;
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, induct_test_cache_destroy, &destroyed);
+
+    static int a;
+    static int b;
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "k", &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "k", &b, 2));
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 1);
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 1);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "k", 3) == &b);
+
+    induct_cache_clear(cache);
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 2);
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 0);
+
+    induct_cache_free(cache);
 }
 
 #endif

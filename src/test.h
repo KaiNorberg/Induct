@@ -14,9 +14,11 @@
 
 #include <reduct/reduct.h>
 
+#include <induct/renderer.h>
+
 /**
  * @file test.h
- * @brief Induct Test Framework
+ * @brief Internal Induct Test Framework
  * @defgroup test Test
  *
  * A minimal test framework compiled into the module when the `INDUCT_BUILD_TESTS` CMake option is enabled, which
@@ -54,6 +56,43 @@ extern reduct_t* inductTestReduct;
  * @param func The test function.
  */
 void induct_test_register(const char* name, induct_test_func_t func);
+
+/**
+ * @brief Create a renderer backed by the test backend, which records what it is asked to draw.
+ *
+ * @return The new renderer.
+ */
+struct induct_renderer* induct_test_renderer_new(void);
+
+/**
+ * @brief Get the number of textures created by the test backend.
+ *
+ * @return The number of texture creations since the renderer was created.
+ */
+int32_t induct_test_texture_creates(void);
+
+/**
+ * @brief Get the number of textures destroyed by the test backend.
+ *
+ * @return The number of texture destructions since the renderer was created.
+ */
+int32_t induct_test_texture_destroys(void);
+
+/**
+ * @brief Get the number of texture draws recorded by the test backend.
+ *
+ * @return The number of draws since the renderer was created.
+ */
+int32_t induct_test_texture_draws(void);
+
+/**
+ * @brief Get the last texture draw recorded by the test backend.
+ *
+ * @param dest Output pointer for the destination rectangle, can be `NULL`.
+ * @param src Output pointer for the source rectangle, can be `NULL`.
+ * @param texture Output pointer for the texture, can be `NULL`.
+ */
+void induct_test_texture_draw(induct_rect_t* dest, induct_rect_t* src, induct_texture_t* texture);
 
 /**
  * @brief Define a test function to be run by the test runner in `main.c`.

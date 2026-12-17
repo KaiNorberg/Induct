@@ -6,13 +6,15 @@
 #include <induct/region.h>
 #include <induct/window.h>
 
+#include <assert.h>
 #include <reduct/reduct.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
-struct induct_font;
 struct induct_widget;
 struct induct_renderer_backend;
+struct induct_cache;
 
 /**
  * @file renderer.h
@@ -40,8 +42,8 @@ typedef uint32_t induct_texture_t;
  */
 typedef enum
 {
-    INDUCT_BLEND_NONE,
-    INDUCT_BLEND_ALPHA,
+    INDUCT_BLEND_NONE,  ///< Directly copies pixels.
+    INDUCT_BLEND_ALPHA, ///< Blends using alpha blending.
 } induct_blend_mode_t;
 
 /**
@@ -53,6 +55,18 @@ typedef enum
     INDUCT_FILTER_NEAREST,
     INDUCT_FILTER_LINEAR,
 } induct_filter_t;
+
+/**
+ * @brief How an image is fitted into its destination rectangle.
+ * @enum induct_image_fit_t
+ */
+typedef enum
+{
+    INDUCT_IMAGE_FIT_FILL,    ///< The image is stretched to fill the destination.
+    INDUCT_IMAGE_FIT_CONTAIN, ///< The image is scaled to fit inside the destination, preserving its aspect ratio.
+    INDUCT_IMAGE_FIT_COVER,   ///< The image is scaled to cover the destination, cropping the overflow.
+    INDUCT_IMAGE_FIT_NONE,    ///< The image is drawn at its natural size, centered in the destination.
+} induct_image_fit_t;
 
 /**
  * @brief Box structure for rendering widgets.
@@ -100,6 +114,15 @@ typedef struct
 typedef struct induct_renderer
 {
     struct induct_renderer_backend* backend; ///< Associated backend.
+    reduct_t* reduct;                        ///< The Reduct context of the window, if any.
+    struct induct_cache* fonts;              ///< Owned map of font paths to opened faces.
+    struct induct_cache* images;             ///< Owned map of image paths to decoded textures.
+    struct FT_LibraryRec_* library;          ///< Owned FreeType library, `FT_Library` from FreeType.
+    char* defaultFont;                       ///< Owned path to the default font, or `NULL`.
+    uint32_t targetDepth;                    ///< The number of render targets currently pushed.
+    uint32_t clipDepth;                      ///< The number of clipping rectangles currently pushed.
+    uint32_t blendDepth;                     ///< The number of blend modes currently pushed.
+    uint32_t filterDepth;                    ///< The number of texture filters currently pushed.
 } induct_renderer_t;
 
 /**
@@ -183,12 +206,64 @@ void induct_renderer_free(induct_renderer_t* renderer);
 bool induct_renderer_draw_widget(induct_renderer_t* renderer, struct induct_widget* widget, uint64_t now);
 
 /**
+ * @brief Metrics that apply to all glyphs of a specified size.
+ * @struct induct_font_metrics_t
+ */
+typedef struct
+{
+    double size;    ///< The size the metrics apply to, in pixels.
+    double ascent;  ///< Distance from the baseline to the top of the line, in pixels.
+    double descent; ///< Distance from the baseline to the bottom of the line, positive, in pixels.
+} induct_font_metrics_t;
+
+/**
+ * @brief Set the font used by text that does not specify one.
+ *
+ * Fonts are opened on first use, so setting a path does not read the file.
+ *
+ * @param renderer The renderer instance.
+ * @param path Path to the font file, or `NULL` to remove the default font.
+ */
+void induct_renderer_set_default_font(induct_renderer_t* renderer, const char* path);
+
+/**
+ * @brief Retrieve the metrics that apply to all glyphs of a specified size.
+ *
+ * The size is quantized to whole pixels. No glyphs are rasterized by this function.
+ *
+ * @param renderer The renderer instance.
+ * @param font The font to use, or `NULL` for the default font of the renderer.
+ * @param size The size of the glyphs the metrics apply to, in pixels.
+ * @param out Output pointer for the retrieved metrics.
+ * @return Whether the font was available.
+ */
+bool induct_renderer_text_metrics(induct_renderer_t* renderer, const char* font, double size,
+    induct_font_metrics_t* out);
+
+/**
+ * @brief Measure a string of text.
+ *
+ * Returns the layout box of the string, with its top-left corner at the origin, a width equal to the sum of the glyph
+ * advances and a height of `ascent + descent`, where the baseline is located at `ascent` from the top. The box is empty
+ * when the font is not available.
+ *
+ * @param renderer The renderer instance.
+ * @param font The font to use, or `NULL` for the default font of the renderer.
+ * @param size The size of the text in pixels.
+ * @param string The string to measure.
+ * @param length The length of the string.
+ * @param out Output pointer for the measured layout box.
+ */
+void induct_renderer_measure_text(induct_renderer_t* renderer, const char* font, double size, const char* string,
+    size_t length, induct_rect_t* out);
+
+/**
  * @brief Draw a string of text.
  *
  * The point (x, y) specifies the start of the pen, positioned on the baseline.
  *
  * @param renderer The renderer instance.
- * @param font The font.
+ * @param font The font to use, or `NULL` for the default font of the renderer.
  * @param size The size of the text in pixels.
  * @param x Horizontal coordinate of the pen start, on the baseline.
  * @param y Vertical coordinate of the pen start, on the baseline.
@@ -196,8 +271,95 @@ bool induct_renderer_draw_widget(induct_renderer_t* renderer, struct induct_widg
  * @param length The length of the string.
  * @param color The color to draw the text with.
  */
-void induct_renderer_draw_text(induct_renderer_t* renderer, struct induct_font* font, double size, double x, double y,
+void induct_renderer_draw_text(induct_renderer_t* renderer, const char* font, double size, double x, double y,
     const char* string, size_t length, induct_pixel_t color);
+
+/**
+ * @brief Decode a utf8 string to a unicode codepoint.
+ *
+ * A single codepoint may span a variable number of bytes, hence it is important to advance by the number of bytes
+ * actually consumed while parsing a utf8 string.
+ *
+ * @see [https://man7.org/linux/man-pages/man7/utf-8.7.html](utf-8(7)) for more information.
+ *
+ * @param string The current location in the utf8 string.
+ * @param outLength Output pointer for the amount of bytes consumed.
+ * @return The codepoint.
+ */
+uint32_t induct_renderer_decode_utf8(const char* string, uint32_t* outLength);
+
+/**
+ * @brief Decoded image data.
+ * @struct induct_image_data_t
+ */
+typedef struct
+{
+    uint32_t width;         ///< The width of the image in pixels.
+    uint32_t height;        ///< The height of the image in pixels.
+    induct_pixel_t* pixels; ///< The decoded pixels, allocated with `malloc()` and freed by the caller.
+} induct_image_data_t;
+
+/**
+ * @brief Decode image data.
+ *
+ * The decoder must return `false`, without writing to `out`, when the data is not in the format it handles.
+ *
+ * @param data The encoded image data.
+ * @param length The length of the encoded data in bytes.
+ * @param out Output pointer for the decoded image.
+ * @return `true` if the data was decoded, `false` otherwise.
+ */
+typedef bool (*induct_image_decoder_t)(const uint8_t* data, size_t length, induct_image_data_t* out);
+
+/**
+ * @brief Load and decode an image file without a renderer.
+ *
+ * @param path Path to the image file.
+ * @param out Output pointer for the decoded image.
+ * @return Whether the image was available and decoded.
+ */
+bool induct_image_load(const char* path, induct_image_data_t* out);
+
+/**
+ * @brief Register an image decoder.
+ *
+ * Decoders are shared by every renderer and are tried in registration order. The built in formats are always tried
+ * before decoders registered by the application.
+ *
+ * @param name The name of the format, used in diagnostics.
+ * @param decoder The decoder.
+ */
+void induct_image_decoder_register(const char* name, induct_image_decoder_t decoder);
+
+/**
+ * @brief Measure an image.
+ *
+ * @param renderer The renderer instance.
+ * @param path Path to the image file.
+ * @param now Current monotonic time in nanoseconds, used to decide when to check the file for modifications.
+ * @param width Output pointer for the width of the image in pixels.
+ * @param height Output pointer for the height of the image in pixels.
+ * @return Whether the image was available and decoded.
+ */
+bool induct_renderer_measure_image(induct_renderer_t* renderer, const char* path, uint64_t now, double* width,
+    double* height);
+
+/**
+ * @brief Draw an image into a rectangle according to a fit rule.
+ *
+ * The tint is applied such that each channel of the sampled texel is multiplied by the corresponding channel of the
+ * tint, meaning `INDUCT_PIXEL_WHITE` leaves the image unchanged. The current blend mode and filter are applied, and the
+ * image is clipped to the destination rectangle.
+ *
+ * @param renderer The renderer instance.
+ * @param path Path to the image file.
+ * @param dest The destination rectangle.
+ * @param fit How the image is fitted into the destination.
+ * @param tint The color to tint the image with.
+ * @param now Current monotonic time in nanoseconds.
+ */
+void induct_renderer_draw_image(induct_renderer_t* renderer, const char* path, induct_rect_t dest,
+    induct_image_fit_t fit, induct_pixel_t tint, uint64_t now);
 
 /**
  * @brief Create a texture from raw pixel data.
@@ -257,6 +419,7 @@ static inline void induct_renderer_update_texture(induct_renderer_t* renderer, i
 static inline void induct_renderer_push_target(induct_renderer_t* renderer, induct_texture_t texture)
 {
     renderer->backend->push_target(renderer, texture);
+    renderer->targetDepth++;
 }
 
 /**
@@ -266,7 +429,9 @@ static inline void induct_renderer_push_target(induct_renderer_t* renderer, indu
  */
 static inline void induct_renderer_pop_target(induct_renderer_t* renderer)
 {
+    assert(renderer->targetDepth > 0);
     renderer->backend->pop_target(renderer);
+    renderer->targetDepth--;
 }
 
 /**
@@ -281,6 +446,7 @@ static inline void induct_renderer_pop_target(induct_renderer_t* renderer)
 static inline void induct_renderer_push_clip(induct_renderer_t* renderer, induct_rect_t rect)
 {
     renderer->backend->push_clip(renderer, rect);
+    renderer->clipDepth++;
 }
 
 /**
@@ -290,7 +456,9 @@ static inline void induct_renderer_push_clip(induct_renderer_t* renderer, induct
  */
 static inline void induct_renderer_pop_clip(induct_renderer_t* renderer)
 {
+    assert(renderer->clipDepth > 0);
     renderer->backend->pop_clip(renderer);
+    renderer->clipDepth--;
 }
 
 /**
@@ -302,6 +470,7 @@ static inline void induct_renderer_pop_clip(induct_renderer_t* renderer)
 static inline void induct_renderer_push_blend_mode(induct_renderer_t* renderer, induct_blend_mode_t mode)
 {
     renderer->backend->push_blend_mode(renderer, mode);
+    renderer->blendDepth++;
 }
 
 /**
@@ -311,7 +480,9 @@ static inline void induct_renderer_push_blend_mode(induct_renderer_t* renderer, 
  */
 static inline void induct_renderer_pop_blend_mode(induct_renderer_t* renderer)
 {
+    assert(renderer->blendDepth > 0);
     renderer->backend->pop_blend_mode(renderer);
+    renderer->blendDepth--;
 }
 
 /**
@@ -326,6 +497,7 @@ static inline void induct_renderer_pop_blend_mode(induct_renderer_t* renderer)
 static inline void induct_renderer_push_filter(induct_renderer_t* renderer, induct_filter_t filter)
 {
     renderer->backend->push_filter(renderer, filter);
+    renderer->filterDepth++;
 }
 
 /**
@@ -335,7 +507,9 @@ static inline void induct_renderer_push_filter(induct_renderer_t* renderer, indu
  */
 static inline void induct_renderer_pop_filter(induct_renderer_t* renderer)
 {
+    assert(renderer->filterDepth > 0);
     renderer->backend->pop_filter(renderer);
+    renderer->filterDepth--;
 }
 
 /**

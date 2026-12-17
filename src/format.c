@@ -142,7 +142,45 @@ static inline double induct_format_measure_cache(induct_widget_t* widget, bool h
     return value;
 }
 
-static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizontal, uint64_t now)
+static void induct_format_measure_content(induct_renderer_t* renderer, const induct_widget_t* widget,
+    const induct_widget_props_t* props, uint64_t now, double* width, double* height)
+{
+    assert(width != NULL);
+    assert(height != NULL);
+
+    *width = 0.0;
+    *height = 0.0;
+
+    if (renderer == NULL)
+    {
+        return;
+    }
+
+    if (widget->content != NULL)
+    {
+        induct_rect_t box;
+        induct_renderer_measure_text(renderer, widget->font != NULL ? widget->font->chars : NULL, props->fontSize,
+            widget->content->chars, widget->content->length, &box);
+
+        *width = fmax(*width, INDUCT_RECT_WIDTH(box));
+        *height = fmax(*height, INDUCT_RECT_HEIGHT(box));
+    }
+
+    if (widget->image != NULL)
+    {
+        double imageWidth = 0.0;
+        double imageHeight = 0.0;
+
+        if (induct_renderer_measure_image(renderer, widget->image->chars, now, &imageWidth, &imageHeight))
+        {
+            *width = fmax(*width, imageWidth);
+            *height = fmax(*height, imageHeight);
+        }
+    }
+}
+
+static double induct_format_intrinsic_size(induct_renderer_t* renderer, induct_widget_t* widget, bool horizontal,
+    uint64_t now)
 {
     /// @see [https://www.w3.org/TR/css-flexbox-1/#intrinsic-sizes](W3 CSS Flexbox 1 - Intrinsic Sizes)
 
@@ -169,16 +207,11 @@ static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizon
     }
     if (count == 0)
     {
-        double size = 0.0;
-        if (widget->content != NULL && widget->ctx->font != NULL)
-        {
-            induct_rect_t box;
-            induct_font_measure(widget->ctx->font, props.fontSize, widget->content->chars, widget->content->length,
-                &box);
-            size = horizontal ? INDUCT_RECT_WIDTH(box) : INDUCT_RECT_HEIGHT(box);
-        }
+        double width = 0.0;
+        double height = 0.0;
+        induct_format_measure_content(renderer, widget, &props, now, &width, &height);
 
-        return induct_format_measure_cache(widget, horizontal, size);
+        return induct_format_measure_cache(widget, horizontal, horizontal ? width : height);
     }
 
     induct_flex_axis_t axis = induct_format_axis(props.flexDirection);
@@ -215,7 +248,7 @@ static double induct_format_intrinsic_size(induct_widget_t* widget, bool horizon
         }
         else
         {
-            content = induct_format_intrinsic_size(child, horizontal, now);
+            content = induct_format_intrinsic_size(renderer, child, horizontal, now);
         }
 
         double outer = REDUCT_CLAMP(content, (minSize > 0.0) ? minSize : 0.0, maxSize);
@@ -432,7 +465,7 @@ static void induct_format_resolve_flexible_lengths(induct_flex_item_t* items, ui
     }
 }
 
-static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
+static void induct_format_layout_flex(induct_renderer_t* renderer, induct_widget_t* widget, uint64_t now)
 {
     /// @see [https://www.w3.org/TR/css-flexbox-1/#layout-algorithm](W3 CSS Flexbox 1 Layout Algorithm)
 
@@ -512,14 +545,15 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
         item->grow = item->props.flexGrow;
         item->shrink = item->props.flexShrink;
 
-        item->basis = (item->props.flexBasis >= 0.0) ? item->props.flexBasis
-                                                     : induct_format_intrinsic_size(child, axis.horizontal, now);
+        item->basis = (item->props.flexBasis >= 0.0)
+            ? item->props.flexBasis
+            : induct_format_intrinsic_size(renderer, child, axis.horizontal, now);
 
         // @see [https://www.w3.org/TR/css-flexbox-1/#min-size-auto](W3 CSS Flexbox 1 - Automatic Minimum Size of Flex
         // Items)
         item->contentMain = (item->props.overflow == INDUCT_OVERFLOW_HIDDEN)
             ? 0.0
-            : induct_format_intrinsic_size(child, axis.horizontal, now);
+            : induct_format_intrinsic_size(renderer, child, axis.horizontal, now);
 
         item->hypotheticalMain = REDUCT_CLAMP(item->basis, item->minMain, item->maxMain);
         if (item->hypotheticalMain < 0.0)
@@ -527,7 +561,7 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
             item->hypotheticalMain = 0.0;
         }
 
-        double crossContent = induct_format_intrinsic_size(child, !axis.horizontal, now);
+        double crossContent = induct_format_intrinsic_size(renderer, child, !axis.horizontal, now);
         item->hypotheticalCross =
             REDUCT_CLAMP(crossContent, (item->minCross > 0.0) ? item->minCross : 0.0, item->maxCross);
         if (item->hypotheticalCross < 0.0)
@@ -817,7 +851,7 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
             if ((item->widget->dirty & (INDUCT_DIRTY_PROPS | INDUCT_DIRTY_STRUCTURE | INDUCT_DIRTY_LAYOUT)) != 0 ||
                 oldMainSize != mainSize || oldCrossSize != crossSize)
             {
-                induct_format_layout_flex(item->widget, now);
+                induct_format_layout_flex(renderer, item->widget, now);
             }
 
             offset += outerMain + mainGap + spacing;
@@ -853,7 +887,8 @@ static void induct_format_layout_flex(induct_widget_t* widget, uint64_t now)
     free(items);
 }
 
-void induct_format_layout(induct_widget_t* widget, double viewportWidth, double viewportHeight, uint64_t now)
+void induct_format_layout(induct_renderer_t* renderer, induct_widget_t* widget, double viewportWidth,
+    double viewportHeight, uint64_t now)
 {
     assert(widget != NULL);
 
@@ -908,7 +943,7 @@ void induct_format_layout(induct_widget_t* widget, double viewportWidth, double 
     widget->layout.right = widget->layout.left + width + induct_format_horizontal_box(&props);
     widget->layout.bottom = widget->layout.top + height + induct_format_vertical_box(&props);
 
-    induct_format_layout_flex(widget, now);
+    induct_format_layout_flex(renderer, widget, now);
 }
 
 #ifdef INDUCT_TESTING
@@ -920,19 +955,13 @@ void induct_format_layout(induct_widget_t* widget, double viewportWidth, double 
 static induct_widget_props_t induct_test_props(void)
 {
     induct_widget_props_t props;
-    memset(&props, 0, sizeof(props));
+    induct_widget_props_init(&props);
     props.display = INDUCT_DISPLAY_INITIAL;
-    props.alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
-    props.alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
     props.alignSelf = INDUCT_ALIGN_SELF_INITIAL;
     props.flexDirection = INDUCT_FLEX_DIRECTION_INITIAL;
     props.flexWrap = INDUCT_FLEX_WRAP_INITIAL;
     props.justifyContent = INDUCT_JUSTIFY_CONTENT_INITIAL;
-    props.flexBasis = INDUCT_FLEX_BASIS_INITIAL;
     props.flexGrow = INDUCT_FLEX_GROW_INITIAL;
-    props.flexShrink = INDUCT_FLEX_SHRINK_INITIAL;
-    props.maxWidth = DBL_MAX;
-    props.maxHeight = DBL_MAX;
     return props;
 }
 
@@ -956,7 +985,7 @@ INDUCT_TEST_DEFINE(layout_column_fixed)
         induct_test_widget(inductTestReduct, root, props);
     }
 
-    induct_format_layout(root, 200, 200, 0);
+    induct_format_layout(NULL, root, 200, 200, 0);
 
     INDUCT_TEST_ASSERT_RECT(root->layout, 0, 0, 200, 200);
     induct_widget_t* child = root->children;
@@ -983,7 +1012,7 @@ INDUCT_TEST_DEFINE(layout_row_grow)
     props.flexGrow = 3.0;
     induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
 
     INDUCT_TEST_ASSERT_RECT(root->layout, 0, 0, 200, 100);
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 75, 100);
@@ -1004,7 +1033,7 @@ INDUCT_TEST_DEFINE(layout_shrink)
     props.flexBasis = 100.0;
     induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 100, 100, 0);
+    induct_format_layout(NULL, root, 100, 100, 0);
 
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
     INDUCT_TEST_ASSERT_RECT(second->layout, 50, 0, 100, 100);
@@ -1023,7 +1052,7 @@ INDUCT_TEST_DEFINE(layout_shrink)
     props.flexShrink = 3.0;
     second = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 100, 100, 0);
+    induct_format_layout(NULL, root, 100, 100, 0);
 
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 75, 100);
     INDUCT_TEST_ASSERT_RECT(second->layout, 75, 0, 100, 100);
@@ -1054,7 +1083,7 @@ INDUCT_TEST_DEFINE(layout_box_model)
     props.flexBasis = 20.0;
     induct_widget_t* grandChild = induct_test_widget(inductTestReduct, child, props);
 
-    induct_format_layout(root, 200, 200, 0);
+    induct_format_layout(NULL, root, 200, 200, 0);
 
     INDUCT_TEST_ASSERT_RECT(root->layout, 0, 0, 200, 200);
     INDUCT_TEST_ASSERT_RECT(child->layout, 10, 10, 84, 190);
@@ -1073,7 +1102,7 @@ INDUCT_TEST_DEFINE(layout_justify_content)
     props.flexBasis = 50.0;
     induct_widget_t* child = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
     INDUCT_TEST_ASSERT_RECT(child->layout, 75, 0, 125, 100);
     induct_widget_free(root);
 
@@ -1085,7 +1114,7 @@ INDUCT_TEST_DEFINE(layout_justify_content)
     props.flexBasis = 50.0;
     child = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
     INDUCT_TEST_ASSERT_RECT(child->layout, 150, 0, 200, 100);
     induct_widget_free(root);
 
@@ -1101,7 +1130,7 @@ INDUCT_TEST_DEFINE(layout_justify_content)
     props.flexBasis = 50.0;
     induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
     INDUCT_TEST_ASSERT_RECT(second->layout, 150, 0, 200, 100);
     induct_widget_free(root);
@@ -1124,7 +1153,7 @@ INDUCT_TEST_DEFINE(layout_align_items)
     props.alignSelf = INDUCT_ALIGN_SELF_CENTER;
     induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
 
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 30);
     INDUCT_TEST_ASSERT_RECT(second->layout, 50, 35, 100, 65);
@@ -1146,7 +1175,7 @@ INDUCT_TEST_DEFINE(layout_gap)
     props.flexBasis = 50.0;
     induct_widget_t* second = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
 
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
     INDUCT_TEST_ASSERT_RECT(second->layout, 60, 0, 110, 100);
@@ -1171,7 +1200,7 @@ INDUCT_TEST_DEFINE(layout_display_none)
     props.flexBasis = 50.0;
     induct_widget_t* last = induct_test_widget(inductTestReduct, root, props);
 
-    induct_format_layout(root, 200, 100, 0);
+    induct_format_layout(NULL, root, 200, 100, 0);
 
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
     INDUCT_TEST_ASSERT_RECT(last->layout, 50, 0, 100, 100);

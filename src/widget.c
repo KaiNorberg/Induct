@@ -3,6 +3,7 @@
 #include <reduct/reduct.h>
 
 #include <assert.h>
+#include <float.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -150,6 +151,8 @@ static const induct_widget_field_t fields[] = {
     INDUCT_WIDGET_FIELD(background, INDUCT_WIDGET_FIELD_PIXEL, false),
     INDUCT_WIDGET_FIELD(fontSize, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(color, INDUCT_WIDGET_FIELD_PIXEL, false),
+    INDUCT_WIDGET_FIELD(imageTint, INDUCT_WIDGET_FIELD_PIXEL, false),
+    INDUCT_WIDGET_FIELD(imageFit, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(focusable, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(transition, INDUCT_WIDGET_FIELD_DISCRETE, false),
     INDUCT_WIDGET_FIELD(transitionEasing, INDUCT_WIDGET_FIELD_DISCRETE, false),
@@ -255,7 +258,8 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
     child->ctx = parent->ctx;
     child->dirty = INDUCT_DIRTY_ALL;
 
-    induct_widget_handlers_clear(reduct, &child->handlers);
+    induct_widget_handlers_clear(&child->handlers);
+    induct_widget_painter_clear(&child->painter);
 
     if (parent->childrenTail == NULL)
     {
@@ -271,6 +275,11 @@ induct_widget_t* induct_widget_new_child(reduct_t* reduct, induct_widget_t* pare
     return child;
 }
 
+induct_dirty_t induct_widget_dirty(const induct_widget_t* widget)
+{
+    return widget != NULL ? widget->dirty : INDUCT_DIRTY_NONE;
+}
+
 void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags)
 {
     assert(widget != NULL);
@@ -283,16 +292,14 @@ void induct_widget_mark_dirty(induct_widget_t* widget, induct_dirty_t flags)
 
     widget->dirty |= invalidate;
 
-    induct_dirty_t propagated =
-        INDUCT_DIRTY_MEASURE_WIDTH | INDUCT_DIRTY_MEASURE_HEIGHT | INDUCT_DIRTY_LAYOUT | INDUCT_DIRTY_RENDER;
     for (induct_widget_t* parent = widget->parent; parent != NULL; parent = parent->parent)
     {
-        if ((parent->dirty & propagated) == propagated)
+        if ((parent->dirty & invalidate) == invalidate)
         {
             break;
         }
 
-        parent->dirty |= propagated;
+        parent->dirty |= invalidate;
     }
 }
 
@@ -349,10 +356,11 @@ induct_widget_t* induct_widget_new(reduct_t* reduct, induct_widget_t* parent)
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
     widget->ctx->reduct = reduct;
-    widget->ctx->lastModel = REDUCT_HANDLE_NIL(reduct);
+    widget->ctx->lastModel = REDUCT_HANDLE_NONE();
     widget->dirty = INDUCT_DIRTY_ALL;
 
-    induct_widget_handlers_clear(reduct, &widget->handlers);
+    induct_widget_handlers_clear(&widget->handlers);
+    induct_widget_painter_clear(&widget->painter);
 
     return widget;
 }
@@ -368,6 +376,12 @@ void induct_widget_free(induct_widget_t* widget)
     assert(widget->ctx->reduct != NULL);
 
     reduct_string_release(widget->ctx->reduct, widget->id);
+    reduct_string_release(widget->ctx->reduct, widget->content);
+    reduct_string_release(widget->ctx->reduct, widget->font);
+    reduct_string_release(widget->ctx->reduct, widget->image);
+    reduct_string_release(widget->ctx->reduct, widget->cursorImage);
+    REDUCT_HANDLE_RELEASE(widget->ctx->reduct, widget->painter.function);
+    REDUCT_HANDLE_RELEASE(widget->ctx->reduct, widget->painter.args);
 
     if (widget->ctx->hovered == widget)
     {
@@ -405,7 +419,7 @@ void induct_widget_free(induct_widget_t* widget)
         return;
     }
 
-    if (!REDUCT_HANDLE_IS_NIL(widget->ctx->lastModel))
+    if (!REDUCT_HANDLE_IS_NONE(widget->ctx->lastModel))
     {
         REDUCT_HANDLE_RELEASE(widget->ctx->reduct, widget->ctx->lastModel);
     }
@@ -440,6 +454,40 @@ void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out
     }
 }
 
+void induct_widget_painter_clear(induct_widget_painter_t* painter)
+{
+    assert(painter != NULL);
+
+    painter->function = REDUCT_HANDLE_NONE();
+    painter->args = REDUCT_HANDLE_NONE();
+}
+
+void induct_widget_set_painter(induct_widget_t* widget, const induct_widget_painter_t* painter)
+{
+    if (widget == NULL)
+    {
+        return;
+    }
+
+    assert(painter != NULL);
+
+    if (REDUCT_HANDLE_IS_SAME(widget->painter.function, painter->function) &&
+        REDUCT_HANDLE_IS_SAME(widget->painter.args, painter->args))
+    {
+        return;
+    }
+
+    REDUCT_HANDLE_RETAIN(widget->ctx->reduct, painter->function);
+    REDUCT_HANDLE_RETAIN(widget->ctx->reduct, painter->args);
+    REDUCT_HANDLE_RELEASE(widget->ctx->reduct, widget->painter.function);
+    REDUCT_HANDLE_RELEASE(widget->ctx->reduct, widget->painter.args);
+
+    widget->painter = *painter;
+    widget->paintFailed = false;
+
+    induct_widget_mark_dirty(widget, INDUCT_DIRTY_RENDER);
+}
+
 void induct_widget_set_id(induct_widget_t* widget, reduct_string_t* id)
 {
     if (widget == NULL || widget->id == id)
@@ -453,6 +501,26 @@ void induct_widget_set_id(induct_widget_t* widget, reduct_string_t* id)
     reduct_string_release(widget->ctx->reduct, old);
 }
 
+static void induct_widget_set_string(induct_widget_t* widget, reduct_string_t** field, reduct_string_t* value)
+{
+    assert(widget != NULL);
+    assert(field != NULL);
+
+    if (*field == value)
+    {
+        return;
+    }
+
+    reduct_t* reduct = widget->ctx->reduct;
+    reduct_string_t* old = *field;
+
+    reduct_string_retain(reduct, value);
+    *field = value;
+    reduct_string_release(reduct, old);
+
+    induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
+}
+
 void induct_widget_set_content(induct_widget_t* widget, reduct_string_t* content)
 {
     if (widget == NULL)
@@ -460,24 +528,47 @@ void induct_widget_set_content(induct_widget_t* widget, reduct_string_t* content
         return;
     }
 
-    if (widget->content == content)
+    induct_widget_set_string(widget, &widget->content, content);
+}
+
+void induct_widget_set_font(induct_widget_t* widget, reduct_string_t* font)
+{
+    if (widget == NULL)
     {
         return;
     }
 
-    widget->content = content;
-
-    induct_widget_mark_dirty(widget, INDUCT_DIRTY_PROPS);
+    induct_widget_set_string(widget, &widget->font, font);
 }
 
-void induct_widget_handlers_clear(reduct_t* reduct, induct_widget_handlers_t* handlers)
+void induct_widget_set_image(induct_widget_t* widget, reduct_string_t* image)
+{
+    if (widget == NULL)
+    {
+        return;
+    }
+
+    induct_widget_set_string(widget, &widget->image, image);
+}
+
+void induct_widget_set_cursor_image(induct_widget_t* widget, reduct_string_t* image)
+{
+    if (widget == NULL)
+    {
+        return;
+    }
+
+    induct_widget_set_string(widget, &widget->cursorImage, image);
+}
+
+void induct_widget_handlers_clear(induct_widget_handlers_t* handlers)
 {
     assert(handlers != NULL);
 
-    reduct_handle_t nil = REDUCT_HANDLE_NIL(reduct);
+    reduct_handle_t none = REDUCT_HANDLE_NONE();
     for (size_t i = 0; i < sizeof(induct_widget_handlers_t) / sizeof(reduct_handle_t); i++)
     {
-        ((reduct_handle_t*)handlers)[i] = nil;
+        ((reduct_handle_t*)handlers)[i] = none;
     }
 }
 
@@ -492,20 +583,29 @@ void induct_widget_set_handlers(induct_widget_t* widget, const induct_widget_han
     for (size_t i = 0; i < sizeof(induct_widget_handlers_t) / sizeof(reduct_handle_t); i++)
     {
         reduct_handle_t handler = ((const reduct_handle_t*)handlers)[i];
-        assert(REDUCT_HANDLE_IS_NIL(handler) || REDUCT_HANDLE_IS_CALLABLE(widget->ctx->reduct, handler));
+        assert(REDUCT_HANDLE_IS_NONE(handler) || REDUCT_HANDLE_IS_CALLABLE(handler));
     }
 #endif
 
     widget->handlers = *handlers;
 }
 
-void induct_widget_set_text(induct_widget_t* root, induct_text_t* text, induct_font_t* font)
+void induct_widget_props_init(induct_widget_props_t* props)
 {
-    assert(root != NULL);
-    assert(root->parent == NULL);
+    assert(props != NULL);
 
-    root->ctx->text = text;
-    root->ctx->font = font;
+    memset(props, 0, sizeof(induct_widget_props_t));
+
+    props->maxWidth = DBL_MAX;
+    props->maxHeight = DBL_MAX;
+    props->color = INDUCT_PIXEL_WHITE;
+    props->imageTint = INDUCT_PIXEL_WHITE;
+    props->fontSize = 16.0;
+    props->alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
+    props->alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
+    props->flexBasis = INDUCT_FLEX_BASIS_INITIAL;
+    props->flexShrink = INDUCT_FLEX_SHRINK_INITIAL;
+    props->transitionEasing = INDUCT_WIDGET_EASING_LINEAR;
 }
 
 void induct_widget_set_props(induct_widget_t* widget, induct_widget_props_t* props, uint64_t now)

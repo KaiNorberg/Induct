@@ -145,7 +145,7 @@
  * A list of child widgets that are contained within this widget.
  *
  * - **Value:** list
- * - **Initial:** nil
+ * - **Initial:** `none`
  * - **Required:** No
  *
  * ### min-width/height
@@ -380,6 +380,14 @@
  * - **Initial:** 0xFFFFFFFF
  * - **Required:** No
  *
+ * ## font
+ *
+ * Path to the font text is drawn with, overriding the default font of the renderer.
+ *
+ * - **Value:** string
+ * - **Initial:** None, the default font of the renderer
+ * - **Required:** No
+ *
  * ## font-size
  *
  * The size text is drawn with.
@@ -387,6 +395,34 @@
  * - **Value:** number
  * - **Units:** Logical pixels
  * - **Initial:** 16.0
+ * - **Required:** No
+ *
+ * ## image
+ *
+ * Path to an image drawn in the content box, behind any text.
+ *
+ * - **Value:** string
+ * - **Initial:** None
+ * - **Required:** No
+ *
+ * ## image-fit
+ *
+ * How the image is fitted into the content box. `fill` stretches the image, `contain` scales it down to fit while
+ * preserving its aspect ratio, `cover` scales it up to cover the box and crops the overflow, and `none` draws it at
+ * its natural size, centered.
+ *
+ * - **Value:** string
+ * - **Values:** `fill`, `contain`, `cover`, `none`
+ * - **Initial:** `fill`
+ * - **Required:** No
+ *
+ * ## image-tint
+ *
+ * Color the image is multiplied by.
+ *
+ * - **Value:** number
+ * - **Units:** ARGB
+ * - **Initial:** 0xFFFFFFFF
  * - **Required:** No
  *
  * ## background
@@ -429,9 +465,28 @@
  *
  * Whether the widget may receive keyboard focus. Clicking a widget, or one of its descendants,
  * focuses the nearest self-or-ancestor with a `focusable` value of `true`.
- * 
+ *
+ * ## paint
+ *
+ * - **Value:** native
+ * - **Initial:** none
+ * - **Required:** No
+ *
+ * A native Reduct function invoked while the widget is rendered, for content that properties cannot express, such as
+ * procedurally drawn icons, indicators and diagrams.
+ *
+ * @see [paint.h](@ref paint)
+ *
+ * ## paint-args
+ *
+ * - **Value:** any
+ * - **Initial:** `none`
+ * - **Required:** No
+ *
+ * The argument the painter is called with. Changing it repaints the widget.
+ *
  * ## overflow
- * 
+ *
  * - **Value:** string
  * - **Values:** `visible`, `hidden`
  * - **Initial:** `visible`
@@ -443,7 +498,8 @@
 /**
  * @brief Call a view function and update the widget tree.
  *
- * @note Errors thrown by the view, and errors raised while applying the model it returned, are caught and printed rather than propagated.
+ * @note Errors thrown by the view, and errors raised while applying the model it returned, are caught and printed
+ * rather than propagated.
  *
  * @param reduct Pointer to the Reduct structure.
  * @param callable Handle to the view function to call.
@@ -467,6 +523,17 @@ bool induct_view_call(reduct_t* reduct, reduct_handle_t callable, reduct_handle_
 void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_window_input_t* input);
 
 /**
+ * @brief Resolve the cursor for the hovered widget.
+ *
+ * Walks from the widget under the pointer to the root, returning the first cursor that is not
+ * `INDUCT_CURSOR_INHERIT`.
+ *
+ * @param root The root widget.
+ * @return The cursor request for the window.
+ */
+induct_cursor_t induct_view_cursor(induct_widget_t* root);
+
+/**
  * @brief Refresh the condition chains of the widget tree.
  *
  * Clears all hover, active and focus conditions and re-applies them from the current context. Called
@@ -480,7 +547,7 @@ void induct_view_conditions_update(induct_widget_t* root);
  * @brief Build the global UI state association list of the widget tree.
  *
  * @param reduct Pointer to the Reduct structure.
- * @param root The root widget of the tree, or `NULL`, which produces `nil`.
+ * @param root The root widget of the tree, or `NULL`, which produces `none`.
  * @return Handle to the association list of `ui-*` keys.
  */
 reduct_handle_t induct_view_ui_state(reduct_t* reduct, induct_widget_t* root);

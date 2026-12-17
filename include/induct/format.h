@@ -7,6 +7,7 @@
 #include <stdbool.h>
 
 struct induct_widget;
+struct induct_renderer;
 
 /**
  * @file format.h
@@ -237,12 +238,15 @@ typedef double induct_flex_t;
  *
  * @see [https://www.w3.org/TR/css-flexbox-1/#layout-algorithm](W3 CSS Flexbox 1 Layout Algorithm)
  *
+ * @param renderer The renderer of the frame, or `NULL` to treat text and images as having no intrinsic size.
  * @param widget The root widget to layout.
  * @param viewportWidth The total available width for the root widget.
  * @param viewportHeight The total available height for the root widget.
- * @param now The current monotonic time in nanoseconds, used for animations and transitions.
+ * @param now The current monotonic time in nanoseconds, used for animations and transitions, and to decide when to
+ * check images for modifications.
  */
-void induct_format_layout(struct induct_widget* widget, double viewportWidth, double viewportHeight, uint64_t now);
+void induct_format_layout(struct induct_renderer* renderer, struct induct_widget* widget, double viewportWidth,
+    double viewportHeight, uint64_t now);
 
 /** @} */
 
