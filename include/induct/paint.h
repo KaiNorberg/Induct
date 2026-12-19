@@ -1,5 +1,4 @@
-#ifndef INDUCT_PAINT_H
-#define INDUCT_PAINT_H 1
+#pragma once
 
 #include <induct/defs.h>
 #include <induct/rect.h>
@@ -70,5 +69,3 @@ induct_paint_t* induct_paint_enter(induct_paint_t* paint);
 void induct_paint_leave(induct_paint_t* previous);
 
 /** @} */
-
-#endif // INDUCT_PAINT_H

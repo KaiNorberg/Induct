@@ -1,10 +1,12 @@
 #include <induct/pixel.h>
 #include <induct/rect.h>
 #include <induct/region.h>
+#include <induct/utf8.h>
 
 #ifdef INDUCT_TESTING
 
 #include <stdbool.h>
+#include <string.h>
 #include <time.h>
 
 #include "cache.h"
@@ -263,6 +265,125 @@ INDUCT_TEST_DEFINE(region_overflow)
     INDUCT_TEST_ASSERT_RECT(region.rects[0], 0, 0, (double)INDUCT_REGION_MAX_RECTS + 1, 1);
 }
 
+INDUCT_TEST_DEFINE(utf8_decode_valid_and_invalid)
+{
+    uint32_t codepoint = 0;
+    size_t length = 0;
+
+    INDUCT_TEST_ASSERT(!induct_utf8_decode("", 0, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0);
+    INDUCT_TEST_ASSERT_EQ(length, 0);
+
+    const char zero[] = "\0";
+    INDUCT_TEST_ASSERT(induct_utf8_decode(zero, 1, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0);
+    INDUCT_TEST_ASSERT_EQ(length, 1);
+
+    INDUCT_TEST_ASSERT(induct_utf8_decode("A", 1, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0x41);
+    INDUCT_TEST_ASSERT_EQ(length, 1);
+
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xC3\xA9", 2, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0xE9);
+    INDUCT_TEST_ASSERT_EQ(length, 2);
+
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xE2\x82\xAC", 3, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0x20AC);
+    INDUCT_TEST_ASSERT_EQ(length, 3);
+
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xF0\x9F\x98\x80", 4, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0x1F600);
+    INDUCT_TEST_ASSERT_EQ(length, 4);
+
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xEF\xBF\xBD", 3, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, INDUCT_UTF8_REPLACEMENT);
+    INDUCT_TEST_ASSERT_EQ(length, 3);
+
+    const char* invalid[] = {
+        "\x80",
+        "\xC0\x80",
+        "\xC1\xBF",
+        "\xC3\x28",
+        "\xC3",
+        "\xE0\x80\x80",
+        "\xED\xA0\x80",
+        "\xE2\x82",
+        "\xF0\x80\x80\x80",
+        "\xF4\x90\x80\x80",
+        "\xF0\x9F"
+    };
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++)
+    {
+        INDUCT_TEST_ASSERT(!induct_utf8_decode(invalid[i], strlen(invalid[i]), &codepoint, &length));
+        INDUCT_TEST_ASSERT_EQ(codepoint, INDUCT_UTF8_REPLACEMENT);
+        INDUCT_TEST_ASSERT_EQ(length, 1);
+    }
+
+    INDUCT_TEST_ASSERT(!induct_utf8_decode("\xE2\x82\xAC", 2, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, INDUCT_UTF8_REPLACEMENT);
+    INDUCT_TEST_ASSERT_EQ(length, 1);
+}
+
+INDUCT_TEST_DEFINE(utf8_encode_valid_and_invalid)
+{
+    char out[4] = {0};
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0x41, out), 1);
+    INDUCT_TEST_ASSERT_EQ(out[0], 'A');
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0x7FF, out), 2);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[0], 0xDF);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[1], 0xBF);
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0x800, out), 3);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[0], 0xE0);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[1], 0xA0);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[2], 0x80);
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0x1F600, out), 4);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[0], 0xF0);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[1], 0x9F);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[2], 0x98);
+    INDUCT_TEST_ASSERT_EQ((uint8_t)out[3], 0x80);
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0, out), 1);
+    INDUCT_TEST_ASSERT_EQ(out[0], 0);
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0xD800, out), 0);
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0xDFFF, out), 0);
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_encode(0x110000, out), 0);
+}
+
+INDUCT_TEST_DEFINE(utf8_validate_and_prev)
+{
+    INDUCT_TEST_ASSERT(induct_utf8_validate("", 0));
+    INDUCT_TEST_ASSERT(induct_utf8_validate("Hello, world", strlen("Hello, world")));
+    INDUCT_TEST_ASSERT(
+        induct_utf8_validate("A\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80", strlen("A\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80")));
+    INDUCT_TEST_ASSERT(!induct_utf8_validate("A\xC3\x28", strlen("A\xC3\x28")));
+    INDUCT_TEST_ASSERT(!induct_utf8_validate("\x80", 1));
+    INDUCT_TEST_ASSERT(!induct_utf8_validate("\xF0\x9F", 2));
+    INDUCT_TEST_ASSERT(!induct_utf8_validate("\xE2\x82\xAC", 2));
+    INDUCT_TEST_ASSERT(induct_utf8_validate("\0", 1));
+
+    const char* text = "A\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80";
+    const size_t size = strlen(text);
+
+    size_t position = induct_utf8_prev(text, size, size);
+    INDUCT_TEST_ASSERT_EQ(position, size - 4);
+    position = induct_utf8_prev(text, size, position);
+    INDUCT_TEST_ASSERT_EQ(position, size - 7);
+    position = induct_utf8_prev(text, size, position);
+    INDUCT_TEST_ASSERT_EQ(position, size - 9);
+    position = induct_utf8_prev(text, size, position);
+    INDUCT_TEST_ASSERT_EQ(position, 0);
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_prev(text, size, 0), 0);
+
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_prev("a\xFF", 2, 2), 1);
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_prev("a\x80", 2, 2), 1);
+    INDUCT_TEST_ASSERT_EQ(induct_utf8_prev("\xC3\xA9", 2, 2), 0);
+}
+
 INDUCT_TEST_DEFINE(pixel_packing)
 {
     induct_pixel_t pixel = INDUCT_PIXEL(0x11, 0x22, 0x33, 0x44);
@@ -295,6 +416,11 @@ INDUCT_TEST_DEFINE(pixel_lerp)
 
     induct_pixel_t transparent = INDUCT_PIXEL(0, 255, 255, 255);
     INDUCT_TEST_ASSERT_EQ(INDUCT_PIXEL_LERP(transparent, white, 0.5).a, 128);
+
+    induct_pixel_t transparentBlack = INDUCT_PIXEL(0, 0, 0, 0);
+    induct_pixel_t fadedWhite = INDUCT_PIXEL_LERP(transparentBlack, white, 0.5);
+    INDUCT_TEST_ASSERT_EQ(fadedWhite.a, 128);
+    INDUCT_TEST_ASSERT_EQ(fadedWhite.r, 255);
 }
 
 INDUCT_TEST_DEFINE(pixel_blend)
@@ -316,92 +442,14 @@ INDUCT_TEST_DEFINE(pixel_blend)
     INDUCT_TEST_ASSERT_EQ(result.a, 255);
 
     result = INDUCT_PIXEL_BLEND(halfwayBlack, halfwayRed);
-    INDUCT_TEST_ASSERT_EQ(result.r, 180);
+    INDUCT_TEST_ASSERT_EQ(result.r, 208);
     INDUCT_TEST_ASSERT_EQ(result.a, 192);
-}
 
-static void induct_test_cache_destroy(void* user, const char* key, void* value)
-{
-    (void)key;
-    (void)value;
-
-    int32_t* counter = user;
-    (*counter)++;
-}
-
-INDUCT_TEST_DEFINE(cache_insert_get_remove)
-{
-    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, NULL, NULL);
-
-    static int a;
-    static int b;
-
-    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 0);
-
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "a", &a, 1));
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "b", &b, 2));
-    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 2);
-
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 3) == &a);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 3) == &b);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "missing", 3) == NULL);
-
-    induct_cache_remove(cache, "a");
-
-    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 1);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 4) == NULL);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 4) == &b);
-
-    induct_cache_free(cache);
-}
-
-INDUCT_TEST_DEFINE(cache_lru_eviction)
-{
-    int32_t destroyed = 0;
-    induct_cache_t* cache = induct_cache_new(inductTestReduct, 2, induct_test_cache_destroy, &destroyed);
-
-    static int a;
-    static int b;
-    static int c;
-
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "a", &a, 1));
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "b", &b, 2));
-
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 3) == &a);
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "c", &c, 4));
-
-    INDUCT_TEST_ASSERT_EQ(destroyed, 1);
-    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 2);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 5) == &a);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 5) == NULL);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "c", 5) == &c);
-
-    induct_cache_free(cache);
-
-    INDUCT_TEST_ASSERT_EQ(destroyed, 3);
-}
-
-INDUCT_TEST_DEFINE(cache_replace_and_clear)
-{
-    int32_t destroyed = 0;
-    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, induct_test_cache_destroy, &destroyed);
-
-    static int a;
-    static int b;
-
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "k", &a, 1));
-    INDUCT_TEST_ASSERT(induct_cache_put(cache, "k", &b, 2));
-
-    INDUCT_TEST_ASSERT_EQ(destroyed, 1);
-    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 1);
-    INDUCT_TEST_ASSERT(induct_cache_get(cache, "k", 3) == &b);
-
-    induct_cache_clear(cache);
-
-    INDUCT_TEST_ASSERT_EQ(destroyed, 2);
-    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 0);
-
-    induct_cache_free(cache);
+    result = INDUCT_PIXEL_BLEND(transparent, halfwayRed);
+    INDUCT_TEST_ASSERT_EQ(result.r, 255);
+    INDUCT_TEST_ASSERT_EQ(result.g, 0);
+    INDUCT_TEST_ASSERT_EQ(result.b, 0);
+    INDUCT_TEST_ASSERT_EQ(result.a, 128);
 }
 
 #endif

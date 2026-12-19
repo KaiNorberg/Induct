@@ -1,0 +1,117 @@
+(def ui (import "induct/default.rdt"))
+
+(def config (merge ui.default-config (
+    ("title" "Calculator")
+    ("icon" "calculator")
+    ("width" 310)
+    ("height" 475)
+    ("min-width" 310)
+    ("min-height" 475)
+)))
+
+(def state (
+    ("accumulator" 0)
+    ("input" "0")
+))
+
+(def press-handler (lambda (key)
+    (lambda (state)
+        (def input-number (number state.input))
+        (def accumulator state.accumulator)
+        (def state-no-input (assoc-in state "input" "0"))
+        (if {(number? key) or key == "."}
+            (assoc-in state "input" (if {state.input == "0"} (string key) (concat state.input (string key))))
+            (match key
+                ("+" (assoc-in state-no-input "accumulator" {accumulator + input-number}))
+                ("-" (assoc-in state-no-input "accumulator" {accumulator - input-number}))
+                ("x" (assoc-in state-no-input "accumulator" {accumulator * input-number}))
+                ("/" (assoc-in state-no-input "accumulator" {accumulator / input-number}))
+                ("<" (if {(len state.input) <= 1} state-no-input (assoc-in state "input" (init state.input))))
+                state
+            )
+        )
+    )
+))
+
+(def keypad-button (lambda (state key)
+    (def string-key (string key))
+    (ui.button state
+        ("id" string-key)
+        ("content" string-key)
+        ("size" "lg")
+        ("flex-grow" 1)
+        ("font-size" 50)
+        ("font" ui.theme.font-mono)
+        ("on-activate" (press-handler key))
+    )
+))
+
+(def keypad-row (lambda (*children)
+    (ui.row
+        ("justify-content" "center")
+        ("align-items" "center")
+        ("column-gap" ui.theme.space-2)
+        ("padding" (list ui.theme.space-2 ui.theme.space-2 ui.theme.space-2 0))
+        ("children" children)
+    )
+))
+
+(def keypad-column (lambda (*children)
+    (ui.column
+        ("row-gap" ui.theme.space-2)
+        ("children" children)
+    )
+))
+
+(def view (lambda (state)
+    (ui.column
+        (ui.text 
+            ("id" "accumulator")
+            ("background" ui.theme.surface-2)
+            ("content" (string state.accumulator))
+            ("font-size" 32)
+            ("font" ui.theme.font-mono)
+            ("justify-content" "flex-end")
+            ("align-items" "flex-end")
+            ("padding" ui.theme.space-2)
+        )
+        (ui.text 
+            ("id" "input")
+            ("background" ui.theme.surface-3)
+            ("content" (string state.input))
+            ("font-size" 32)
+            ("font" ui.theme.font-mono)
+            ("justify-content" "flex-end")
+            ("align-items" "flex-end")
+            ("padding" ui.theme.space-2)
+        )
+        (keypad-row
+            (keypad-column
+                (keypad-button state 7)
+                (keypad-button state 4)
+                (keypad-button state 1)
+                (keypad-button state 0)
+            ) 
+            (keypad-column
+                (keypad-button state 8)
+                (keypad-button state 5)
+                (keypad-button state 2)
+                (keypad-button state ".")
+            ) 
+            (keypad-column
+                (keypad-button state 9)
+                (keypad-button state 6)
+                (keypad-button state 3)
+                (keypad-button state "<")
+            ) 
+            (keypad-column
+                (keypad-button state "x")
+                (keypad-button state "-")
+                (keypad-button state "+")
+                (keypad-button state "/")
+            ) 
+        )
+    )
+))
+
+(ui.app config state view)

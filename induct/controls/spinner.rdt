@@ -1,0 +1,39 @@
+// Spinner component.
+//
+// Options:
+//   size  Side length of the square, in pixels. Defaults to 24.
+//   speed The speed of the animation. Defaults to 1.2.
+//   thickness The width of the arc stroke. Defaults to one twelfth of the spinner size.
+
+(def native (import "build/induct.rdt.so"))
+(def helpers (import "induct/helpers.rdt"))
+
+(def spinner (lambda (theme props)
+    (def size (get-in props "size" 24))
+    (def speed (get-in props "speed" 1.2))
+    (def thickness (get-in props "thickness" {size / 12.0}))
+
+    (def strip (list "size" "speed" "thickness"))
+    (def clean (helpers.strip-props props strip))
+
+    (merge
+        (list
+            ("paint" native.paint.spinner)
+            ("paint-args" (list
+                ("speed" speed)
+                ("thickness" thickness)
+            ))
+            ("min-width" size)
+            ("max-width" size)
+            ("min-height" size)
+            ("max-height" size)
+            ("flex-shrink" 0)
+            ("color" theme.accent)
+        )
+        clean
+    )
+))
+
+(list
+    ("spinner" spinner)
+)

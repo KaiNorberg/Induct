@@ -1,0 +1,150 @@
+// Induct interface factory.
+//
+// Import this module to get the `induct` constructor which when called with a theme 
+// will produce an association list containing functions for creating widgets and interacting with induct:
+//
+//     (def induct (import "induct/induct.rdt"))
+//     (def ui (induct (import "induct/themes/dark.rdt")))
+//     (ui.app config state view)
+//
+// For an application using the default theme, import "induct/default.rdt" to receive the same
+// flat list directly.
+//
+// Widgets take flat property arguments ("key" value) and, for containers, child widget property
+// lists. Custom widgets can use (ui.widget defaults args) to build a widget from a default
+// property list and a mixed argument list.
+//
+// The (app ...) function takes in a config alist with the following valid keys:
+// - "decorations": Specify "client" to have Induct automatically add window decorations, not handled within the C api.
+// - "renderer": The renderer to use specified as a string, currently only "software" is valid.
+// - "title": The window title of the program.
+// - "font": The default font to be used by widgets that do not specify their own.
+// - "font-weight": The default font weight from 100 to 900 used by widgets that do not specify their own.
+// - "icon": An icon name from the theme's icon set to use as the window icon.
+// - "icon-image": Path to an image to use as the window icon. Takes precedence over "icon".
+// - "icon-color": ARGB color for a window icon glyph. Defaults to the theme's text color.
+// - "icon-background": ARGB color for the rounded tile behind a window icon glyph. Defaults to the theme's background color; set alpha to 0 for a transparent background.
+// - "width": The inital width of the created window.
+// - "height": The inital height of the created window.
+// - "min-width": The minimum width the window can be resized to.
+// - "min-height": The minimum height the window can be resized to.
+// - "movable": A bool specifying if the window can be moved.
+// - "resizable": A bool specifying if the window can be resized.
+//
+// See `default-config` for default values.
+
+(def native (import "build/induct.rdt.so"))
+(def helpers (import "induct/helpers.rdt"))
+(def layout (import "induct/containers/layout.rdt"))
+
+(def text (import "induct/controls/text.rdt"))
+(def icon (import "induct/controls/icon.rdt"))
+(def button (import "induct/controls/button.rdt"))
+(def checkbox (import "induct/controls/checkbox.rdt"))
+(def switch (import "induct/controls/switch.rdt"))
+(def text-field (import "induct/controls/text-field.rdt"))
+(def spinner (import "induct/controls/spinner.rdt"))
+(def divider (import "induct/controls/divider.rdt"))
+(def card (import "induct/containers/card.rdt"))
+(def window (import "induct/chrome/window.rdt"))
+
+(def default-config (lambda (theme) (list
+    ("renderer" "software")
+    ("title" "Induct App")
+    ("decorations" "client")
+    ("width" 800)
+    ("height" 600)
+    ("min-width" 200)
+    ("min-height" 150)
+    ("resizable" true)
+    ("movable" true)
+    ("font" theme.font)
+    ("font-weight" theme.font-weight)
+)))
+
+(lambda (theme)
+    (def title-press (lambda (state)
+        (def click-count (get-in state "ui-click-count" 1))
+        (if (== click-count 2)
+            (native.window-toggle-maximize state)
+            (native.window-begin-move state)
+        )
+    ))
+    (def app (lambda (config state view)
+        (def decorations (get-in config "decorations" "client"))
+        (def icon-name (get-in config "icon" ""))
+        (def merged-config (merge
+            (list
+                ("icon-color" theme.text)
+                ("icon-background" theme.bg)
+            )
+            config
+        ))
+        (def resolved-config (merge
+            merged-config
+            (list
+                ("icon-font" theme.icon-font)
+                ("icon-glyph" (if (== icon-name "")
+                    ""
+                    (helpers.icon-glyph theme.icon-codepoints icon-name)
+                ))
+            )
+        ))
+        (if (== decorations "client")
+            (native.app resolved-config state (lambda (state)
+                (window.window theme state (list
+                    ("title" (get-in config "title" ""))
+                    ("focused" (native.window-is-focused))
+                    ("maximized" (native.window-is-maximized))
+                    ("on-close" native.window-close)
+                    ("on-minimize" native.window-minimize)
+                    ("on-maximize" native.window-toggle-maximize)
+                    ("on-title-press" title-press)
+                    (view state)
+                ))
+            ))
+            (native.app resolved-config state view)
+        )
+    ))
+
+    (list
+        ("theme" theme)
+        ("app" app)
+        ("default-config" (default-config theme))
+        ("key-code" native.key-code)
+        ("native" native)
+
+        ("widget" helpers.widget)
+        ("row" layout.row)
+        ("column" layout.column)
+        ("box" layout.box)
+        ("spacer" layout.spacer)
+        ("scroll" layout.scroll)
+
+        ("text" (lambda (*props) (text.text theme props)))
+        ("icon" (lambda (*props) (icon.icon theme props)))
+        ("divider" (lambda (*props) (divider.divider theme props)))
+        ("spinner" (lambda (*props) (spinner.spinner theme props)))
+
+        ("button" (lambda (state *props) (button.button theme state props)))
+        ("icon-button" (lambda (state *props) (button.icon-button theme state props)))
+        ("checkbox" (lambda (state *props) (checkbox.checkbox theme state props)))
+        ("switch" (lambda (state *props) (switch.switch theme state props)))
+        ("text-field" (lambda (state *props) (text-field.text-field theme state props)))
+
+        ("card" (lambda (*args) (card.card theme args)))
+        ("window" (lambda (state *args)
+            (window.window theme state (helpers.widget
+                (list
+                    ("focused" (native.window-is-focused))
+                    ("maximized" (native.window-is-maximized))
+                    ("on-close" native.window-close)
+                    ("on-minimize" native.window-minimize)
+                    ("on-maximize" native.window-toggle-maximize)
+                    ("on-title-press" title-press)
+                )
+                args
+            ))
+        ))
+    )
+)

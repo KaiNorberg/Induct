@@ -1,40 +1,21 @@
-(def induct (import "style/default.rdt"))
-(def spinner (import "examples/spinner.c" "clang" "-Iinclude"))
+(def ui (import "induct/default.rdt"))
 
-(def config (merge induct.default-config (
-    ("surface"  "window")
-    ("renderer" "software")
-    ("title"    "Spinner")
-    ("width"    320)
-    ("height"   320)
+(def config (merge ui.default-config (
+    ("title" "Spinner")
+    ("width" 320)
+    ("height" 320)
 )))
 
 (def state ())
 
-(def spinner-widget (lambda (*props)
-    (merge
-        (list
-            ("paint"      spinner.spinner)
-            ("width"      96)
-            ("height"     96)
-            ("color"      induct.base0D)
-
-            ("paint-args" (list ("speed" 1.2) ("dots" 12) ("thickness" 7)))
-        )
-        props
-    )
-))
-
 (def view (lambda (state)
-    (list
-        ("flex-direction"  "row")
-        ("background"      induct.base02)
-        ("align-items"     "center")
+    (def theme ui.theme)
+    (ui.column
+        ("align-items" "center")
         ("justify-content" "center")
-        ("children" (list
-            (spinner-widget ("id" "spinner"))
-        ))
+        ("flex-grow" 1)
+        (ui.spinner ("size" 96))
     )
 ))
 
-(induct.app config state view)
+(ui.app config state view)

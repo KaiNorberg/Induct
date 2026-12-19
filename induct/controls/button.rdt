@@ -1,0 +1,88 @@
+// Button and icon-button components.
+//
+// Options:
+//   variant   "default" | "primary" | "ghost" | "danger", defaults to "default".
+//   size      "sm" | "md" | "lg", defaults to "md".
+//   disabled  Boolean, defaults to false. Drops handlers and interaction.
+//   on-activate Called for pointer clicks and Enter/Space keyboard activation.
+//   on-click  Low-level pointer click handler; does not fire for keyboard activation.
+//   icon      Icon name from the theme's icon set for icon-button only, defaults to "dot".
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def build (lambda (theme state props strip square)
+    (def variant (get-in props "variant" "default"))
+    (def disabled (get-in props "disabled" false))
+    (def id (get-in props "id"))
+    (def flags (helpers.flags state id))
+    (def tokens (helpers.button-tokens theme variant))
+    (def size (helpers.size-of theme "control-size" (get-in props "size" "md")))
+
+    (def bg (cond
+        (disabled (if (== variant "ghost") 0x00000000 theme.disabled-bg))
+        (flags.active tokens.active)
+        (flags.hovered tokens.hover)
+        (true tokens.bg)
+    ))
+
+    (def fg (if disabled theme.text-disabled tokens.fg))
+
+    (def border (cond
+        (disabled 0x00000000)
+        (flags.focused tokens.focus)
+        (true 0x00000000)
+    ))
+
+    (def shape (if square
+        (list
+            ("min-width" size.height)
+            ("padding" 0)
+        )
+        (list
+            ("padding" (list size.padding-x 0 size.padding-x 0))
+        )
+    ))
+
+    (def style (merge
+        (list
+            ("flex-direction" "row")
+            ("align-items" "center")
+            ("justify-content" "center")
+            ("min-height" size.height)
+            ("border-radius" theme.radius-md)
+            ("border-width" theme.stroke)
+            ("border-color" border)
+            ("background" bg)
+            ("color" fg)
+            ("font-size" size.font)
+            ("focusable" (not disabled))
+            ("cursor" (if disabled "not-allowed" "pointer"))
+            ("transition" theme.motion-fast)
+            ("transition-easing" "ease-out")
+        )
+        shape
+    ))
+
+    (def clean (helpers.strip-props props strip))
+    (def merged (merge style clean))
+
+    (if disabled (helpers.disable merged) merged)
+))
+
+(def button (lambda (theme state props)
+    (build theme state props (list "variant" "size" "disabled") false)
+))
+
+(def icon-button (lambda (theme state props)
+    (def name (get-in props "icon" "dot"))
+    (def size-name (get-in props "size" "md"))
+    (def icon-size (helpers.size-of theme "icon-size" size-name))
+    (def base (build theme state props (list "variant" "size" "disabled" "icon") true))
+
+    (merge base (helpers.icon-props theme name icon-size))
+))
+
+(list
+    ("button" button)
+    ("icon-button" icon-button)
+)

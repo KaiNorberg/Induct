@@ -1,15 +1,12 @@
-(def induct (import "style/default.rdt"))
+(def ui (import "induct/default.rdt"))
 
-(def config (merge induct.default-config (
-    ("surface"  "window")
-    ("renderer" "software")
-    ("title"    "Scroll")
-    ("width"    300)
-    ("height"   400)
-    ("font"     "assets/fonts/InductSans-Regular.ttf")
+(def config (merge ui.default-config (
+    ("title" "Scroll")
+    ("width" 300)
+    ("height" 420)
 )))
 
-(def state (
+(def state (list
     ("items" (list
         "alpha" "bravo" "charlie" "delta" "echo" "foxtrot" "golf" "hotel"
         "india" "juliett" "kilo" "lima" "mike" "november" "oscar" "papa"
@@ -19,41 +16,42 @@
 ))
 
 (def item (lambda (state label)
+    (def theme ui.theme)
     (def id (concat "item-" label))
-    (induct.text
-        ("id"       id)
+    (def background (cond
+        ((== state.ui-focus-id id) theme.surface-3)
+        ((== state.ui-hover-id id) theme.surface-2)
+        (true 0x00000000)
+    ))
+    (ui.text
+        ("id" id)
         ("content" label)
-        ("background"
-            (match state.ui-focus-id
-                (id induct.base03)
-                induct.base02
-            )
-        )
-        ("font-size" 24)
+        ("background" background)
+        ("font-size" theme.text-lg)
         ("focusable" true)
-        ("padding"   (list 12 8 12 8))
+        ("cursor" "pointer")
+        ("padding" (list theme.space-3 theme.space-2 theme.space-3 theme.space-2))
     )
 ))
 
 (def view (lambda (state)
-    (induct.vstack
-        (induct.text
-            ("id"        "header")
-            ("content"   "Scroll with the wheel")
-            ("font-size" 20)
-            ("background" induct.base00)
+    (def theme ui.theme)
+    (ui.column
+        ("background" theme.bg)
+        (ui.text
+            ("id" "header")
+            ("content" "Scroll with the wheel")
+            ("font-size" theme.text-xl)
+            ("padding" (list theme.space-4 theme.space-3 theme.space-4 theme.space-3))
         )
-        (list
-            ("id"        "scroll-area")
-            ("overflow"  "hidden")
-            ("flex-direction" "column")
-            ("flex-grow" 1)
-            ("background" induct.base01)
-            ("children" (map state.items (lambda (label)
-                (item state label)
-            )))
+        (apply
+            (concat
+                (list ("background" theme.surface))
+                (map state.items (lambda (label) (item state label)))
+            )
+            ui.scroll
         )
     )
 ))
 
-(induct.app config state view)
+(ui.app config state view)

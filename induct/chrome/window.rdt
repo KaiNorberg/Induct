@@ -1,0 +1,191 @@
+// Window decoration component.
+//
+// Takes the view state, then flat property arguments and any number of content children:
+//
+//     (ui.window state ("id" "main") ("title" "Login") ("on-close" close-handler) content)
+//
+// When an app draws its own ui.window root, set ("decorations" "none") in its config
+// so the app helper does not add another outer window frame.
+//
+// Options:
+//   title          Titlebar text.
+//   focused        Whether the window is active. Defaults to true.
+//   maximized      Whether the window is maximized. Switches the maximize icon to restore.
+//   controls       List of enabled window controls, any of "minimize", "maximize" and "close".
+//                  Defaults to all.
+//   on-close, on-minimize, on-maximize
+//                  Handlers attached to the matching window control buttons.
+//   on-title-press, on-title-click
+//                  Handlers attached to the titlebar, for host-supplied window move/maximize logic.
+//
+// The widget's `id` property also serves as the prefix for the window control ids
+// ("<id>-minimize", "<id>-maximize", "<id>-close"), defaulting to "window".
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def control (lambda (theme win state prefix name handler focused maximized)
+    (def id (concat prefix (concat "-" name)))
+    (def is-close (== name "close"))
+    (def icon-name (cond
+        ((== name "close") "x")
+        ((== name "minimize") "minus")
+        ((== name "maximize") (if maximized "copy" "square"))
+        (true name)
+    ))
+    (def flags (helpers.flags state id))
+
+    (def bg (cond
+        ((and is-close flags.active) win.close-active)
+        ((and is-close flags.hovered) win.close-hover)
+        (flags.active win.control-active)
+        (flags.hovered win.control-hover)
+        (true 0x00000000)
+    ))
+
+    (def fg (cond
+        ((and is-close (or flags.hovered flags.active)) win.on-close)
+        (focused win.fg)
+        (true win.fg-inactive)
+    ))
+
+    (def border (cond
+        (flags.focused win.focus)
+        (true 0x00000000)
+    ))
+
+    (merge
+        (list
+            ("id" id)
+            ("flex-direction" "row")
+            ("align-items" "center")
+            ("justify-content" "center")
+            ("min-width" 26)
+            ("max-width" 26)
+            ("min-height" 26)
+            ("max-height" 26)
+            ("flex-shrink" 0)
+            ("border-radius" theme.radius-full)
+            ("border-width" theme.stroke)
+            ("border-color" border)
+            ("background" bg)
+            ("color" fg)
+            ("focusable" true)
+            ("cursor" "pointer")
+            ("transition" theme.motion-fast)
+            ("transition-easing" "ease-out")
+        )
+        (helpers.icon-props theme icon-name (helpers.size-of theme "icon-size" "lg"))
+        ("on-press" (lambda (state) state))
+        (if (none? handler) () (list ("on-activate" handler)))
+    )
+))
+
+(def window (lambda (theme state args)
+    (def parts (helpers.split-args args))
+    (def props (first parts))
+    (def child-args (nth parts 1))
+    (def children (if (and (== (len child-args) 0)
+                           (not (none? (get-in props "children" none))))
+        (get-in props "children" none)
+        child-args
+    ))
+    (def win (helpers.window-tokens theme))
+    (def id (get-in props "id" none))
+    (def title (get-in props "title" ""))
+    (def focused (get-in props "focused" true))
+    (def maximized (get-in props "maximized" false))
+    (def controls (get-in props "controls" (list "minimize" "maximize" "close")))
+
+    (def on-close (get-in props "on-close" none))
+    (def on-minimize (get-in props "on-minimize" none))
+    (def on-maximize (get-in props "on-maximize" none))
+    (def on-title-press (get-in props "on-title-press" none))
+    (def on-title-click (get-in props "on-title-click" none))
+
+    (def prefix (if (none? id) "window" id))
+
+    (def entries (list
+        (list "minimize" on-minimize)
+        (list "maximize" on-maximize)
+        (list "close" on-close)
+    ))
+
+    (def buttons (map
+        (filter entries (lambda (entry) (contains? controls (first entry))))
+        (lambda (entry) (control theme win state prefix (first entry) (nth entry 1) focused maximized))
+    ))
+
+    (def left-spacer (list
+        ("flex-grow" 1)
+        ("flex-basis" 0)
+    ))
+
+    (def title-text (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("content" title)
+        ("color" (if focused win.fg win.fg-inactive))
+        ("font-size" theme.text-md)
+    ))
+
+    (def right-group (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("justify-content" "flex-end")
+        ("flex-grow" 1)
+        ("flex-basis" 0)
+        ("column-gap" theme.space-1)
+        ("children" buttons)
+    ))
+
+    (def titlebar (merge
+        (list
+            ("flex-direction" "row")
+            ("align-items" "center")
+            ("min-height" 38)
+            ("flex-shrink" 0)
+            ("padding" (list theme.space-3 0 theme.space-2 0))
+            ("column-gap" theme.space-1)
+        )
+        (if (none? on-title-press) () (list ("on-press" on-title-press)))
+        (if (none? on-title-click) () (list ("on-click" on-title-click)))
+        (list ("children" (list left-spacer title-text right-group)))
+    ))
+
+    (def content (list
+        ("flex-direction" "column")
+        ("flex-grow" 1)
+        ("flex-shrink" 1)
+        ("overflow" "hidden")
+        ("children" children)
+    ))
+
+    (def style (list
+        ("flex-direction" "column")
+        ("background" win.bg)
+        ("border-width" theme.stroke)
+        ("border-color" (if focused win.border win.border-inactive))
+        ("border-radius" theme.radius-lg)
+        ("transition" theme.motion-normal)
+        ("transition-easing" "ease-out")
+    ))
+
+    (def clean (helpers.strip-props props (list
+        "title"
+        "focused"
+        "maximized"
+        "controls"
+        "on-close"
+        "on-minimize"
+        "on-maximize"
+        "on-title-press"
+        "on-title-click"
+    )))
+
+    (merge
+        (merge style clean)
+        (list ("children" (list titlebar content)))
+    )
+))
+
+(list ("window" window))

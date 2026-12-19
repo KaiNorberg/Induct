@@ -1,40 +1,46 @@
-(def induct (import "style/default.rdt"))
+(def ui (import "induct/default.rdt"))
 
-(def config (merge induct.default-config (
-    ("surface"  "window")
-    ("renderer" "software")
-    ("title"    "Counter")
-    ("width"    200)
-    ("height"   350)
-    ("font"     "assets/fonts/InductSans-Regular.ttf")
+(def config (merge ui.default-config (
+    ("title" "Counter")
+    ("width" 320)
+    ("height" 440)
 )))
 
-(def state (
-    ("counter" 0)
-))
+(def state (("counter" 0)))
 
 (def view (lambda (state)
-    (induct.vstack
-        (induct.text
-            ("id" "text")
+    (ui.column
+        ("background" ui.theme.bg)
+        ("padding" ui.theme.space-5)
+        ("row-gap" ui.theme.space-3)
+        (ui.text
+            ("id" "count")
             ("content" (string state.counter))
-            ("background" 0xFF_00_00_00)
-            ("font-size" 124)
-            ("flex-grow" 2)
+            ("font-size" 96)
+            ("justify-content" "center")
+            ("align-items" "center")
+            ("flex-grow" 1)
+            ("color" ui.theme.text)
         )
-        (induct.button state
-            ("id" "increment-button")
-            ("content" "Add")
-            ("font-size" 50)
-            ("on-click" (lambda (state) (assoc-in state "counter" (+ state.counter 1))))
-        )
-        (induct.button state
-            ("id" "decrement-button")
-            ("content" "Sub")
-            ("font-size" 50)
-            ("on-click" (lambda (state) (assoc-in state "counter" (- state.counter 1))))
+        (ui.row
+            ("column-gap" ui.theme.space-2)
+            (ui.button state
+                ("id" "decrement")
+                ("content" "Sub")
+                ("size" "lg")
+                ("flex-grow" 1)
+                ("on-activate" (lambda (state) (assoc-in state "counter" (- state.counter 1))))
+            )
+            (ui.button state
+                ("id" "increment")
+                ("variant" "primary")
+                ("content" "Add")
+                ("size" "lg")
+                ("flex-grow" 1)
+                ("on-activate" (lambda (state) (assoc-in state "counter" (+ state.counter 1))))
+            )
         )
     )
 ))
 
-(induct.app config state view)
+(ui.app config state view)

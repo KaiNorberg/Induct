@@ -1,5 +1,6 @@
 #include <induct/defs.h>
 #include <induct/renderer.h>
+#include <induct/utf8.h>
 #include <induct/window.h>
 #include <reduct/defs.h>
 
@@ -7,6 +8,7 @@
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xlocale.h>
 #include <X11/Xutil.h>
 #include <X11/cursorfont.h>
 #include <X11/extensions/XShm.h>
@@ -15,6 +17,9 @@
 #include <X11/extensions/Xrender.h>
 #endif
 #include <assert.h>
+#include <limits.h>
+#include <unistd.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,10 +28,11 @@
 #include <sys/shm.h>
 
 #define INDUCT_CURSOR_MAX_SIZE 128
+#define INDUCT_WINDOW_RESIZE_BORDER 7
 
 #define INDUCT_X_EVENT_MASK \
     (ExposureMask | KeyPressMask | KeyReleaseMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | \
-        EnterWindowMask | LeaveWindowMask | StructureNotifyMask)
+        EnterWindowMask | LeaveWindowMask | StructureNotifyMask | FocusChangeMask | PropertyChangeMask)
 
 typedef struct
 {
@@ -42,6 +48,8 @@ struct induct_window
     reduct_t* reduct;
     Display* display;
     Window handle;
+    XIM inputMethod;
+    XIC inputContext;
     GC gc;
     Colormap colormap;
     Visual* visual;
@@ -52,25 +60,189 @@ struct induct_window
     int32_t shmHeight;
     int32_t width;
     int32_t height;
+    induct_window_flags_t flags;
     double mouseX;
     double mouseY;
     bool mousePressed;
     bool mouseInside;
     bool shouldClose;
+    bool focused;
+    bool maximized;
+    bool resizeCursorActive;
     Atom wmDeleteWindow;
+    Atom netWmState;
+    Atom netWmStateMaximizedVert;
+    Atom netWmStateMaximizedHorz;
+    Atom netWmMoveResize;
     induct_window_event_t events[INDUCT_WINDOW_MAX_EVENTS];
     size_t eventCount;
 
     Cursor shapeCursors[INDUCT_CURSOR_COUNT];
     bool shapeCursorCreated[INDUCT_CURSOR_COUNT];
-    Cursor imageCursor;
-    char* cursorImage;
-    double cursorHotspotX;
-    double cursorHotspotY;
-    induct_cursor_shape_t currentShape;
+    induct_cursor_t currentCursor;
     bool hasCursor;
     bool xrender;
 };
+
+static void induct_window_update_maximized(induct_window_t* window)
+{
+    if (window->netWmState == None)
+    {
+        window->maximized = false;
+        return;
+    }
+
+    Atom actualType = None;
+    int actualFormat = 0;
+    unsigned long itemCount = 0;
+    unsigned long bytesAfter = 0;
+    unsigned char* property = NULL;
+    bool maximized = false;
+
+    if (XGetWindowProperty(window->display, window->handle, window->netWmState, 0, 1024, False, XA_ATOM,
+            &actualType, &actualFormat, &itemCount, &bytesAfter, &property) == Success &&
+        property != NULL)
+    {
+        if (actualFormat == 32)
+        {
+            const Atom* atoms = (const Atom*)property;
+            bool hasVertical = false;
+            bool hasHorizontal = false;
+
+            for (unsigned long i = 0; i < itemCount; i++)
+            {
+                if (atoms[i] == window->netWmStateMaximizedVert)
+                {
+                    hasVertical = true;
+                }
+                else if (atoms[i] == window->netWmStateMaximizedHorz)
+                {
+                    hasHorizontal = true;
+                }
+            }
+
+            maximized = hasVertical && hasHorizontal;
+        }
+
+        XFree(property);
+    }
+
+    window->maximized = maximized;
+}
+
+static induct_window_resize_direction_t induct_window_resize_direction_at(induct_window_t* window, int32_t x,
+    int32_t y)
+{
+    if (x < 0 || y < 0 || x >= window->width || y >= window->height)
+    {
+        return INDUCT_WINDOW_RESIZE_NONE;
+    }
+
+    const bool left = x < INDUCT_WINDOW_RESIZE_BORDER;
+    const bool right = x >= window->width - INDUCT_WINDOW_RESIZE_BORDER;
+    const bool top = y < INDUCT_WINDOW_RESIZE_BORDER;
+    const bool bottom = y >= window->height - INDUCT_WINDOW_RESIZE_BORDER;
+
+    if (top && left)
+    {
+        return INDUCT_WINDOW_RESIZE_TOP_LEFT;
+    }
+    if (top && right)
+    {
+        return INDUCT_WINDOW_RESIZE_TOP_RIGHT;
+    }
+    if (bottom && left)
+    {
+        return INDUCT_WINDOW_RESIZE_BOTTOM_LEFT;
+    }
+    if (bottom && right)
+    {
+        return INDUCT_WINDOW_RESIZE_BOTTOM_RIGHT;
+    }
+    if (top)
+    {
+        return INDUCT_WINDOW_RESIZE_TOP;
+    }
+    if (bottom)
+    {
+        return INDUCT_WINDOW_RESIZE_BOTTOM;
+    }
+    if (left)
+    {
+        return INDUCT_WINDOW_RESIZE_LEFT;
+    }
+    if (right)
+    {
+        return INDUCT_WINDOW_RESIZE_RIGHT;
+    }
+
+    return INDUCT_WINDOW_RESIZE_NONE;
+}
+
+static induct_cursor_t induct_window_get_resize_cursor(induct_window_resize_direction_t direction)
+{
+    switch (direction)
+    {
+    case INDUCT_WINDOW_RESIZE_TOP_LEFT:
+    case INDUCT_WINDOW_RESIZE_BOTTOM_RIGHT:
+        return INDUCT_CURSOR_NWSE_RESIZE;
+    case INDUCT_WINDOW_RESIZE_TOP_RIGHT:
+    case INDUCT_WINDOW_RESIZE_BOTTOM_LEFT:
+        return INDUCT_CURSOR_NESW_RESIZE;
+    case INDUCT_WINDOW_RESIZE_TOP:
+        return INDUCT_CURSOR_N_RESIZE;
+    case INDUCT_WINDOW_RESIZE_BOTTOM:
+        return INDUCT_CURSOR_S_RESIZE;
+    case INDUCT_WINDOW_RESIZE_LEFT:
+        return INDUCT_CURSOR_W_RESIZE;
+    case INDUCT_WINDOW_RESIZE_RIGHT:
+        return INDUCT_CURSOR_E_RESIZE;
+    default:
+        return INDUCT_CURSOR_DEFAULT;
+    }
+}
+
+static void induct_window_send_root_message(induct_window_t* window, Atom messageType, long data0, long data1,
+    long data2, long data3, long data4)
+{
+    XEvent event = {0};
+    event.xclient.type = ClientMessage;
+    event.xclient.send_event = True;
+    event.xclient.display = window->display;
+    event.xclient.window = window->handle;
+    event.xclient.message_type = messageType;
+    event.xclient.format = 32;
+    event.xclient.data.l[0] = data0;
+    event.xclient.data.l[1] = data1;
+    event.xclient.data.l[2] = data2;
+    event.xclient.data.l[3] = data3;
+    event.xclient.data.l[4] = data4;
+
+    XSendEvent(window->display, DefaultRootWindow(window->display), False,
+        SubstructureRedirectMask | SubstructureNotifyMask, &event);
+    XFlush(window->display);
+}
+
+static void induct_window_send_moveresize(induct_window_t* window, int rootX, int rootY, long direction)
+{
+    induct_window_send_root_message(window, window->netWmMoveResize, rootX, rootY, direction, 1,
+        1);
+}
+
+static void induct_window_begin_moveresize(induct_window_t* window, long direction)
+{
+    Window rootReturn = None;
+    Window childReturn = None;
+    int rootX = 0;
+    int rootY = 0;
+    int windowX = 0;
+    int windowY = 0;
+    unsigned int mask = 0;
+    XQueryPointer(window->display, window->handle, &rootReturn, &childReturn, &rootX, &rootY, &windowX, &windowY,
+        &mask);
+
+    induct_window_send_moveresize(window, rootX, rootY, direction);
+}
 
 static void induct_window_push_event(induct_window_t* window, const induct_window_event_t* event)
 {
@@ -87,9 +259,9 @@ static void induct_window_push_event(induct_window_t* window, const induct_windo
     window->events[INDUCT_WINDOW_MAX_EVENTS - 1] = *event;
 }
 
-static unsigned int induct_window_cursor_shape_to_xc(induct_cursor_shape_t shape)
+static unsigned int induct_window_cursor_to_xc(induct_cursor_t cursor)
 {
-    switch (shape)
+    switch (cursor)
     {
     case INDUCT_CURSOR_AUTO:
     case INDUCT_CURSOR_DEFAULT:
@@ -165,257 +337,56 @@ static Cursor induct_window_create_hidden_cursor(induct_window_t* window)
     return cursor;
 }
 
-static Cursor induct_window_create_mask_cursor(induct_window_t* window, const induct_image_data_t* image, int32_t xhot,
-    int32_t yhot)
+static void induct_window_apply_cursor(induct_window_t* window, induct_cursor_t cursor)
 {
-    const size_t stride = ((size_t)image->width + 7) / 8;
-    char* bits = calloc(stride * (size_t)image->height, 1);
-    if (bits == NULL)
+    if (!window->shapeCursorCreated[cursor])
     {
-        return None;
-    }
-
-    for (uint32_t y = 0; y < image->height; y++)
-    {
-        for (uint32_t x = 0; x < image->width; x++)
-        {
-            if (image->pixels[(size_t)y * image->width + x].a >= 128)
-            {
-                bits[(size_t)y * stride + x / 8] |= (char)(1u << (x % 8));
-            }
-        }
-    }
-
-    Pixmap source = XCreateBitmapFromData(window->display, window->handle, bits, image->width, image->height);
-    Pixmap mask = XCreateBitmapFromData(window->display, window->handle, bits, image->width, image->height);
-    free(bits);
-
-    if (source == None || mask == None)
-    {
-        if (source != None)
-        {
-            XFreePixmap(window->display, source);
-        }
-        if (mask != None)
-        {
-            XFreePixmap(window->display, mask);
-        }
-        return None;
-    }
-
-    XColor white;
-    memset(&white, 0, sizeof(white));
-    white.red = 0xFFFF;
-    white.green = 0xFFFF;
-    white.blue = 0xFFFF;
-    white.flags = DoRed | DoGreen | DoBlue;
-
-    Cursor cursor = XCreatePixmapCursor(window->display, source, mask, &white, &white, (uint32_t)xhot, (uint32_t)yhot);
-
-    XFreePixmap(window->display, source);
-    XFreePixmap(window->display, mask);
-
-    return cursor;
-}
-
-#ifdef INDUCT_HAVE_XRENDER
-static Cursor induct_window_create_argb_cursor(induct_window_t* window, const induct_image_data_t* image, int32_t xhot,
-    int32_t yhot)
-{
-    const size_t count = (size_t)image->width * (size_t)image->height;
-    uint8_t* buffer = malloc(count * 4);
-    if (buffer == NULL)
-    {
-        return None;
-    }
-
-    for (size_t i = 0; i < count; i++)
-    {
-        const induct_pixel_t pixel = image->pixels[i];
-        buffer[i * 4 + 0] = (uint8_t)((uint32_t)pixel.b * pixel.a / 255);
-        buffer[i * 4 + 1] = (uint8_t)((uint32_t)pixel.g * pixel.a / 255);
-        buffer[i * 4 + 2] = (uint8_t)((uint32_t)pixel.r * pixel.a / 255);
-        buffer[i * 4 + 3] = pixel.a;
-    }
-
-    XImage* data = XCreateImage(window->display, window->visual, 32, ZPixmap, 0, (char*)buffer, image->width,
-        image->height, 32, 0);
-    if (data == NULL)
-    {
-        free(buffer);
-        return None;
-    }
-
-    Pixmap pixmap = XCreatePixmap(window->display, window->handle, image->width, image->height, 32);
-    GC gc = XCreateGC(window->display, pixmap, 0, NULL);
-
-    XPutImage(window->display, pixmap, gc, data, 0, 0, 0, 0, image->width, image->height);
-
-    data->data = NULL;
-    XDestroyImage(data);
-    free(buffer);
-
-    XRenderPictFormat* format = XRenderFindStandardFormat(window->display, PictStandardARGB32);
-    if (format == NULL)
-    {
-        XFreeGC(window->display, gc);
-        XFreePixmap(window->display, pixmap);
-        return None;
-    }
-
-    Picture picture = XRenderCreatePicture(window->display, pixmap, format, 0, NULL);
-    const Cursor cursor = XRenderCreateCursor(window->display, picture, (uint32_t)xhot, (uint32_t)yhot);
-
-    XRenderFreePicture(window->display, picture);
-    XFreeGC(window->display, gc);
-    XFreePixmap(window->display, pixmap);
-
-    return cursor;
-}
-#endif
-
-static Cursor induct_window_create_image_cursor(induct_window_t* window, const char* path, double hotspotX,
-    double hotspotY)
-{
-    induct_image_data_t image = {0};
-    if (!induct_image_load(path, &image))
-    {
-        return None;
-    }
-
-    if (image.width > INDUCT_CURSOR_MAX_SIZE || image.height > INDUCT_CURSOR_MAX_SIZE)
-    {
-        fprintf(stderr, "induct: window: cursor image '%s' is larger than %d pixels\n", path, INDUCT_CURSOR_MAX_SIZE);
-        free(image.pixels);
-        return None;
-    }
-
-    int32_t xhot = (int32_t)hotspotX;
-    int32_t yhot = (int32_t)hotspotY;
-
-    if (xhot < 0)
-    {
-        xhot = 0;
-    }
-    if (yhot < 0)
-    {
-        yhot = 0;
-    }
-    if (xhot > (int32_t)image.width - 1)
-    {
-        xhot = (int32_t)image.width - 1;
-    }
-    if (yhot > (int32_t)image.height - 1)
-    {
-        yhot = (int32_t)image.height - 1;
-    }
-
-    Cursor cursor = None;
-
-#ifdef INDUCT_HAVE_XRENDER
-    if (window->xrender)
-    {
-        cursor = induct_window_create_argb_cursor(window, &image, xhot, yhot);
-    }
-#endif
-
-    if (cursor == None)
-    {
-        cursor = induct_window_create_mask_cursor(window, &image, xhot, yhot);
-    }
-
-    free(image.pixels);
-
-    if (cursor == None)
-    {
-        fprintf(stderr, "induct: window: failed to create a cursor for '%s'\n", path);
-    }
-
-    return cursor;
-}
-
-static void induct_window_apply_shape_cursor(induct_window_t* window, induct_cursor_shape_t shape)
-{
-    if (!window->shapeCursorCreated[shape])
-    {
-        window->shapeCursorCreated[shape] = true;
-        window->shapeCursors[shape] = shape == INDUCT_CURSOR_NONE
+        window->shapeCursorCreated[cursor] = true;
+        window->shapeCursors[cursor] = cursor == INDUCT_CURSOR_NONE
             ? induct_window_create_hidden_cursor(window)
-            : XCreateFontCursor(window->display, induct_window_cursor_shape_to_xc(shape));
+            : XCreateFontCursor(window->display, induct_window_cursor_to_xc(cursor));
     }
 
-    if (window->shapeCursors[shape] == None)
+    if (window->shapeCursors[cursor] == None)
     {
-        if (shape == INDUCT_CURSOR_DEFAULT)
+        if (cursor == INDUCT_CURSOR_DEFAULT)
         {
             return;
         }
 
-        induct_window_apply_shape_cursor(window, INDUCT_CURSOR_DEFAULT);
+        induct_window_apply_cursor(window, INDUCT_CURSOR_DEFAULT);
         return;
     }
 
-    XDefineCursor(window->display, window->handle, window->shapeCursors[shape]);
+    XDefineCursor(window->display, window->handle, window->shapeCursors[cursor]);
 }
 
-void induct_window_set_cursor(induct_window_t* window, const induct_cursor_t* cursor)
+static void induct_window_refresh_edge_cursor(induct_window_t* window)
 {
-    assert(window != NULL);
-    assert(cursor != NULL);
-
-    const induct_cursor_shape_t shape = cursor->shape == INDUCT_CURSOR_INHERIT ? INDUCT_CURSOR_DEFAULT : cursor->shape;
-    const char* image = (cursor->image != NULL && cursor->image[0] != '\0') ? cursor->image : NULL;
-
-    if (window->hasCursor && window->currentShape == shape && window->cursorHotspotX == cursor->hotspotX &&
-        window->cursorHotspotY == cursor->hotspotY &&
-        ((image == NULL && window->cursorImage == NULL) ||
-            (image != NULL && window->cursorImage != NULL && strcmp(window->cursorImage, image) == 0)))
+    if (!window->mousePressed && window->mouseInside && window->flags & INDUCT_WINDOW_FLAG_RESIZABLE)
     {
-        return;
-    }
-
-    free(window->cursorImage);
-    window->cursorImage = NULL;
-
-    if (image != NULL)
-    {
-        const size_t length = strlen(image) + 1;
-        window->cursorImage = malloc(length);
-        if (window->cursorImage == NULL)
+        const induct_window_resize_direction_t direction = induct_window_resize_direction_at(
+            window, (int32_t)window->mouseX, (int32_t)window->mouseY);
+        if (direction != INDUCT_WINDOW_RESIZE_NONE)
         {
-            REDUCT_ERROR_THROW(window->reduct, "out of memory");
-        }
-        memcpy(window->cursorImage, image, length);
-    }
-
-    window->currentShape = shape;
-    window->cursorHotspotX = cursor->hotspotX;
-    window->cursorHotspotY = cursor->hotspotY;
-    window->hasCursor = true;
-
-    if (image != NULL)
-    {
-        const Cursor created = induct_window_create_image_cursor(window, image, cursor->hotspotX, cursor->hotspotY);
-        if (created != None)
-        {
-            if (window->imageCursor != None)
-            {
-                XFreeCursor(window->display, window->imageCursor);
-            }
-
-            window->imageCursor = created;
-            XDefineCursor(window->display, window->handle, created);
+            window->resizeCursorActive = true;
+            induct_window_apply_cursor(window, induct_window_get_resize_cursor(direction));
             return;
         }
     }
 
-    if (window->imageCursor != None)
+    if (window->resizeCursorActive)
     {
-        XFreeCursor(window->display, window->imageCursor);
-        window->imageCursor = None;
+        window->resizeCursorActive = false;
+        if (window->hasCursor)
+        {
+            induct_window_apply_cursor(window, window->currentCursor);
+        }
+        else
+        {
+            XUndefineCursor(window->display, window->handle);
+        }
     }
-
-    induct_window_apply_shape_cursor(window, shape);
 }
 
 static void induct_window_shm_destroy(induct_window_t* window)
@@ -496,13 +467,109 @@ static void induct_window_shm_ensure(induct_window_t* window, int32_t width, int
     window->shmHeight = height;
 }
 
-induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t width, int32_t height)
+static char* induct_window_instance_name(const char* appClass)
+{
+    const size_t length = strlen(appClass);
+    char* instance = malloc(length + 1);
+    if (instance == NULL)
+    {
+        return NULL;
+    }
+
+    for (size_t i = 0; i < length; i++)
+    {
+        const unsigned char c = (unsigned char)appClass[i];
+        instance[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : (char)c;
+    }
+    instance[length] = '\0';
+    return instance;
+}
+
+static void induct_window_set_metadata(induct_window_t* window, const char* title)
+{
+    Display* display = window->display;
+    Window handle = window->handle;
+
+    XStoreName(display, handle, title);
+    XSetIconName(display, handle, title);
+
+    const Atom utf8String = XInternAtom(display, "UTF8_STRING", False);
+    const Atom netWmName = XInternAtom(display, "_NET_WM_NAME", False);
+    const Atom netWmIconName = XInternAtom(display, "_NET_WM_ICON_NAME", False);
+    if (utf8String != None && netWmName != None)
+    {
+        XChangeProperty(display, handle, netWmName, utf8String, 8, PropModeReplace,
+            (const unsigned char*)title, (int)strlen(title));
+    }
+    if (utf8String != None && netWmIconName != None)
+    {
+        XChangeProperty(display, handle, netWmIconName, utf8String, 8, PropModeReplace,
+            (const unsigned char*)title, (int)strlen(title));
+    }
+
+    const char* appClass = title[0] != '\0' ? title : "Induct";
+
+    char* instance = induct_window_instance_name(appClass);
+    if (instance != NULL)
+    {
+        XClassHint classHint = {0};
+        classHint.res_name = instance;
+        classHint.res_class = (char*)appClass;
+        XSetClassHint(display, handle, &classHint);
+        free(instance);
+    }
+
+    const unsigned long pid = (unsigned long)getpid();
+    const Atom pidAtom = XInternAtom(display, "_NET_WM_PID", False);
+    if (pidAtom != None)
+    {
+        XChangeProperty(display, handle, pidAtom, XA_CARDINAL, 32, PropModeReplace,
+            (const unsigned char*)&pid, 1);
+    }
+
+    char hostname[256];
+    if (gethostname(hostname, sizeof(hostname)) == 0)
+    {
+        hostname[sizeof(hostname) - 1] = '\0';
+        const Atom clientMachineAtom = XInternAtom(display, "WM_CLIENT_MACHINE", False);
+        if (clientMachineAtom != None)
+        {
+            XChangeProperty(display, handle, clientMachineAtom, XA_STRING, 8, PropModeReplace,
+                (const unsigned char*)hostname, (int)strlen(hostname));
+        }
+    }
+
+    const Atom windowTypeAtom = XInternAtom(display, "_NET_WM_WINDOW_TYPE", False);
+    const Atom normalAtom = XInternAtom(display, "_NET_WM_WINDOW_TYPE_NORMAL", False);
+    if (windowTypeAtom != None && normalAtom != None)
+    {
+        const Atom type = normalAtom;
+        XChangeProperty(display, handle, windowTypeAtom, XA_ATOM, 32, PropModeReplace,
+            (const unsigned char*)&type, 1);
+    }
+}
+
+induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t width, int32_t height,
+    int32_t minWidth, int32_t minHeight, induct_window_flags_t flags)
 {
     assert(title != NULL);
 
     if (width <= 0 || height <= 0)
     {
         REDUCT_ERROR_THROW(reduct, "window dimensions must be positive");
+    }
+
+    if (minWidth < 0 || minHeight < 0)
+    {
+        REDUCT_ERROR_THROW(reduct, "minimum window dimensions must not be negative");
+    }
+    if (minWidth >= 1 && width < minWidth)
+    {
+        width = minWidth;
+    }
+    if (minHeight >= 1 && height < minHeight)
+    {
+        height = minHeight;
     }
 
     induct_window_t* window = (induct_window_t*)calloc(1, sizeof(induct_window_t));
@@ -514,6 +581,8 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
     window->reduct = reduct;
     window->width = width;
     window->height = height;
+    window->flags = flags;
+    setlocale(LC_CTYPE, "");
     window->display = XOpenDisplay(NULL);
     if (window->display == NULL)
     {
@@ -552,8 +621,15 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
         (uint32_t)height, 0, visualinfo.depth, InputOutput, visualinfo.visual,
         CWColormap | CWEventMask | CWBackPixmap | CWBorderPixel, &attr);
 
-    XStoreName(window->display, window->handle, title);
+    induct_window_set_metadata(window, title);
     XSelectInput(window->display, window->handle, INDUCT_X_EVENT_MASK);
+
+    XSizeHints sizeHints;
+    memset(&sizeHints, 0, sizeof(sizeHints));
+    sizeHints.flags = PMinSize;
+    sizeHints.min_width = minWidth >= 1 ? minWidth : 1;
+    sizeHints.min_height = minHeight >= 1 ? minHeight : 1;
+    XSetWMNormalHints(window->display, window->handle, &sizeHints);
 
     XSetWindowBackgroundPixmap(window->display, window->handle, None);
 
@@ -561,7 +637,7 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
     if (hintsAtom != None)
     {
         induct_motif_wm_hints_t hints = {0};
-        hints.flags = 2; /* MWM_HINTS_DECORATIONS */
+        hints.flags = 2; // MWM_HINTS_DECORATIONS
         hints.decorations = 0;
         XChangeProperty(window->display, window->handle, hintsAtom, hintsAtom, 32, PropModeReplace,
             (unsigned char*)&hints, 5);
@@ -569,6 +645,30 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 
     window->wmDeleteWindow = XInternAtom(window->display, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(window->display, window->handle, &window->wmDeleteWindow, 1);
+    window->netWmState = XInternAtom(window->display, "_NET_WM_STATE", False);
+    window->netWmStateMaximizedVert = XInternAtom(window->display, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+    window->netWmStateMaximizedHorz = XInternAtom(window->display, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+    window->netWmMoveResize = XInternAtom(window->display, "_NET_WM_MOVERESIZE", False);
+
+    if (XSupportsLocale())
+    {
+        XSetLocaleModifiers("");
+        window->inputMethod = XOpenIM(window->display, NULL, NULL, NULL);
+        if (window->inputMethod != NULL)
+        {
+            window->inputContext = XCreateIC(window->inputMethod, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
+                XNClientWindow, window->handle, XNFocusWindow, window->handle, NULL);
+
+            if (window->inputContext != NULL)
+            {
+                unsigned long filterEvents = 0;
+                if (XGetICValues(window->inputContext, XNFilterEvents, &filterEvents, NULL) == NULL)
+                {
+                    XSelectInput(window->display, window->handle, INDUCT_X_EVENT_MASK | (long)filterEvents);
+                }
+            }
+        }
+    }
 
     XMapWindow(window->display, window->handle);
 
@@ -580,10 +680,24 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
 #endif
 
     XSync(window->display, False);
+    induct_window_update_maximized(window);
+
+    if (window->inputContext != NULL)
+    {
+        XSetICFocus(window->inputContext);
+    }
 
     window->gc = XCreateGC(window->display, window->handle, 0, NULL);
     if (window->gc == NULL)
     {
+        if (window->inputContext != NULL)
+        {
+            XDestroyIC(window->inputContext);
+        }
+        if (window->inputMethod != NULL)
+        {
+            XCloseIM(window->inputMethod);
+        }
         XDestroyWindow(window->display, window->handle);
         XCloseDisplay(window->display);
         free(window);
@@ -591,6 +705,81 @@ induct_window_t* induct_window_new(reduct_t* reduct, const char* title, int32_t 
     }
 
     return window;
+}
+
+void induct_window_set_icon(induct_window_t* window, const induct_window_icon_t* icons, size_t count)
+{
+    assert(window != NULL);
+    assert(window->display != NULL);
+    assert(window->handle != (Window)NULL);
+
+    Atom iconAtom = XInternAtom(window->display, "_NET_WM_ICON", False);
+    if (iconAtom == None)
+    {
+        return;
+    }
+
+    if (icons == NULL || count == 0)
+    {
+        XDeleteProperty(window->display, window->handle, iconAtom);
+        XFlush(window->display);
+        return;
+    }
+
+    size_t total = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        const induct_window_icon_t* icon = &icons[i];
+        if (icon->width == 0 || icon->height == 0 || icon->pixels == NULL)
+        {
+            fprintf(stderr, "induct: window: ignoring an empty window icon\n");
+            return;
+        }
+
+        if ((size_t)icon->width > SIZE_MAX / (size_t)icon->height)
+        {
+            fprintf(stderr, "induct: window: window icon dimensions are too large\n");
+            return;
+        }
+
+        const size_t pixels = (size_t)icon->width * (size_t)icon->height;
+        if (total > SIZE_MAX - 2 || pixels > SIZE_MAX - total - 2)
+        {
+            fprintf(stderr, "induct: window: window icon dimensions are too large\n");
+            return;
+        }
+        total += pixels + 2;
+    }
+
+    if (total > (size_t)INT_MAX)
+    {
+        fprintf(stderr, "induct: window: too many window icon pixels\n");
+        return;
+    }
+
+    unsigned long* data = malloc(total * sizeof(unsigned long));
+    if (data == NULL)
+    {
+        fprintf(stderr, "induct: window: out of memory while setting the window icon\n");
+        return;
+    }
+
+    size_t index = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        const induct_window_icon_t* icon = &icons[i];
+        data[index++] = icon->width;
+        data[index++] = icon->height;
+        for (size_t pixel = 0; pixel < (size_t)icon->width * (size_t)icon->height; pixel++)
+        {
+            data[index++] = (unsigned long)icon->pixels[pixel].argb;
+        }
+    }
+
+    XChangeProperty(window->display, window->handle, iconAtom, XA_CARDINAL, 32, PropModeReplace,
+        (unsigned char*)data, (int)total);
+    free(data);
+    XFlush(window->display);
 }
 
 void induct_window_free(induct_window_t* window)
@@ -609,13 +798,6 @@ void induct_window_free(induct_window_t* window)
             }
         }
 
-        if (window->imageCursor != None)
-        {
-            XFreeCursor(window->display, window->imageCursor);
-        }
-
-        free(window->cursorImage);
-
         if (window->gc != NULL)
         {
             XFreeGC(window->display, window->gc);
@@ -626,11 +808,41 @@ void induct_window_free(induct_window_t* window)
             XFreeColormap(window->display, window->colormap);
         }
 
+        if (window->inputContext != NULL)
+        {
+            XDestroyIC(window->inputContext);
+        }
+        if (window->inputMethod != NULL)
+        {
+            XCloseIM(window->inputMethod);
+        }
+
         XDestroyWindow(window->display, window->handle);
         XCloseDisplay(window->display);
     }
 
     free(window);
+}
+
+void induct_window_set_cursor(induct_window_t* window, induct_cursor_t cursor)
+{
+    assert(window != NULL);
+
+    induct_window_refresh_edge_cursor(window);
+    if (window->resizeCursorActive)
+    {
+        return;
+    }
+
+    cursor = cursor == INDUCT_CURSOR_INHERIT ? INDUCT_CURSOR_DEFAULT : cursor;
+
+    if (window->hasCursor && window->currentCursor == cursor)
+    {
+        return;
+    }
+    window->hasCursor = true;
+
+    induct_window_apply_cursor(window, cursor);
 }
 
 bool induct_window_should_close(induct_window_t* window)
@@ -643,6 +855,73 @@ void induct_window_close(induct_window_t* window)
 {
     assert(window != NULL);
     window->shouldClose = true;
+}
+
+void induct_window_minimize(induct_window_t* window)
+{
+    assert(window != NULL);
+    assert(window->display != NULL);
+    assert(window->handle != (Window)NULL);
+
+    XIconifyWindow(window->display, window->handle, DefaultScreen(window->display));
+    XFlush(window->display);
+}
+
+void induct_window_toggle_maximize(induct_window_t* window)
+{
+    assert(window != NULL);
+    assert(window->display != NULL);
+    assert(window->handle != (Window)NULL);
+
+    induct_window_update_maximized(window);
+
+    induct_window_send_root_message(window, window->netWmState, window->maximized ? 0 : 1,
+        (long)window->netWmStateMaximizedVert, (long)window->netWmStateMaximizedHorz,
+        1, 0);
+}
+
+void induct_window_begin_move(induct_window_t* window)
+{
+    assert(window != NULL);
+    assert(window->display != NULL);
+    assert(window->handle != (Window)NULL);
+
+    if (!(window->flags & INDUCT_WINDOW_FLAG_MOVABLE))
+    {
+        return;
+    }
+
+    induct_window_begin_moveresize(window, 8); // _NET_WM_MOVERESIZE_MOVE
+}
+
+void induct_window_begin_resize(induct_window_t* window, induct_window_resize_direction_t direction)
+{
+    assert(window != NULL);
+    assert(window->display != NULL);
+    assert(window->handle != (Window)NULL);
+    if (direction == INDUCT_WINDOW_RESIZE_NONE)
+    {
+        return;
+    }
+
+    if (!(window->flags & INDUCT_WINDOW_FLAG_RESIZABLE))
+    {
+        return;
+    }
+
+    induct_window_begin_moveresize(window, (long)direction);
+}
+
+bool induct_window_is_focused(induct_window_t* window)
+{
+    assert(window != NULL);
+    return window->focused;
+}
+
+bool induct_window_is_maximized(induct_window_t* window)
+{
+    assert(window != NULL);
+    return window->maximized;
 }
 
 void induct_window_get_size(induct_window_t* window, int32_t* width, int32_t* height)
@@ -691,113 +970,336 @@ const induct_window_event_t* induct_window_get_events(induct_window_t* window, s
     return window->eventCount > 0 ? window->events : NULL;
 }
 
-static void induct_window_push_key(induct_window_t* window, XKeyEvent* key, bool pressed)
+static induct_window_modifiers_t induct_window_modifiers_from_state(unsigned int state)
 {
-    KeySym keysym = XLookupKeysym(key, 0);
-    if (keysym == NoSymbol)
+    induct_window_modifiers_t modifiers = INDUCT_WINDOW_MODIFIER_NONE;
+    if ((state & ShiftMask) != 0)
     {
-        return;
+        modifiers |= INDUCT_WINDOW_MODIFIER_SHIFT;
+    }
+    if ((state & ControlMask) != 0)
+    {
+        modifiers |= INDUCT_WINDOW_MODIFIER_CTRL;
+    }
+    if ((state & Mod1Mask) != 0)
+    {
+        modifiers |= INDUCT_WINDOW_MODIFIER_ALT;
+    }
+    if ((state & Mod4Mask) != 0)
+    {
+        modifiers |= INDUCT_WINDOW_MODIFIER_SUPER;
+    }
+    return modifiers;
+}
+
+static induct_key_t induct_window_keysym_to_key(KeySym keysym)
+{
+    if (keysym >= XK_a && keysym <= XK_z)
+    {
+        return (induct_key_t)(INDUCT_KEY_A + (keysym - XK_a));
+    }
+    if (keysym >= XK_A && keysym <= XK_Z)
+    {
+        return (induct_key_t)(INDUCT_KEY_A + (keysym - XK_A));
+    }
+    if (keysym >= XK_F1 && keysym <= XK_F12)
+    {
+        return (induct_key_t)(INDUCT_KEY_F1 + (keysym - XK_F1));
+    }
+    if (keysym >= XK_F13 && keysym <= XK_F24)
+    {
+        return (induct_key_t)(INDUCT_KEY_F13 + (keysym - XK_F13));
     }
 
-    induct_key_t keyId = INDUCT_KEY_NONE;
-
-    // Printable ASCII keys map directly to their code point.
-    if (keysym >= XK_space && keysym <= XK_asciitilde)
+    switch (keysym)
     {
-        keyId = (induct_key_t)(keysym | 0x20);
+    case XK_1:
+    case XK_exclam:
+        return INDUCT_KEY_1;
+    case XK_2:
+    case XK_at:
+        return INDUCT_KEY_2;
+    case XK_3:
+    case XK_numbersign:
+        return INDUCT_KEY_3;
+    case XK_4:
+    case XK_dollar:
+        return INDUCT_KEY_4;
+    case XK_5:
+    case XK_percent:
+        return INDUCT_KEY_5;
+    case XK_6:
+    case XK_asciicircum:
+        return INDUCT_KEY_6;
+    case XK_7:
+    case XK_ampersand:
+        return INDUCT_KEY_7;
+    case XK_8:
+    case XK_asterisk:
+        return INDUCT_KEY_8;
+    case XK_9:
+    case XK_parenleft:
+        return INDUCT_KEY_9;
+    case XK_0:
+    case XK_parenright:
+        return INDUCT_KEY_0;
+    case XK_minus:
+    case XK_underscore:
+        return INDUCT_KEY_MINUS;
+    case XK_equal:
+    case XK_plus:
+        return INDUCT_KEY_EQUAL;
+    case XK_bracketleft:
+    case XK_braceleft:
+        return INDUCT_KEY_LEFT_BRACE;
+    case XK_bracketright:
+    case XK_braceright:
+        return INDUCT_KEY_RIGHT_BRACE;
+    case XK_backslash:
+    case XK_bar:
+        return INDUCT_KEY_BACKSLASH;
+    case XK_semicolon:
+    case XK_colon:
+        return INDUCT_KEY_SEMICOLON;
+    case XK_apostrophe:
+    case XK_quotedbl:
+        return INDUCT_KEY_APOSTROPHE;
+    case XK_grave:
+    case XK_asciitilde:
+        return INDUCT_KEY_GRAVE;
+    case XK_comma:
+    case XK_less:
+        return INDUCT_KEY_COMMA;
+    case XK_period:
+    case XK_greater:
+        return INDUCT_KEY_PERIOD;
+    case XK_slash:
+    case XK_question:
+        return INDUCT_KEY_SLASH;
+    case XK_space:
+    case XK_KP_Space:
+        return INDUCT_KEY_SPACE;
+    case XK_Return:
+    case XK_KP_Enter:
+        return INDUCT_KEY_ENTER;
+    case XK_Escape:
+        return INDUCT_KEY_ESCAPE;
+    case XK_BackSpace:
+        return INDUCT_KEY_BACKSPACE;
+    case XK_Tab:
+    case XK_ISO_Left_Tab:
+    case XK_KP_Tab:
+        return INDUCT_KEY_TAB;
+    case XK_Caps_Lock:
+        return INDUCT_KEY_CAPS_LOCK;
+    case XK_Print:
+        return INDUCT_KEY_PRINT_SCREEN;
+    case XK_Scroll_Lock:
+        return INDUCT_KEY_SCROLL_LOCK;
+    case XK_Pause:
+        return INDUCT_KEY_PAUSE;
+    case XK_Insert:
+        return INDUCT_KEY_INSERT;
+    case XK_Home:
+        return INDUCT_KEY_HOME;
+    case XK_Prior:
+        return INDUCT_KEY_PAGE_UP;
+    case XK_Delete:
+        return INDUCT_KEY_DELETE;
+    case XK_End:
+        return INDUCT_KEY_END;
+    case XK_Next:
+        return INDUCT_KEY_PAGE_DOWN;
+    case XK_Right:
+        return INDUCT_KEY_RIGHT;
+    case XK_Left:
+        return INDUCT_KEY_LEFT;
+    case XK_Down:
+        return INDUCT_KEY_DOWN;
+    case XK_Up:
+        return INDUCT_KEY_UP;
+    case XK_Num_Lock:
+        return INDUCT_KEY_NUM_LOCK;
+    case XK_KP_Divide:
+        return INDUCT_KEY_KP_SLASH;
+    case XK_KP_Multiply:
+        return INDUCT_KEY_KP_ASTERISK;
+    case XK_KP_Subtract:
+        return INDUCT_KEY_KP_MINUS;
+    case XK_KP_Add:
+        return INDUCT_KEY_KP_PLUS;
+    case XK_KP_0:
+        return INDUCT_KEY_KP_0;
+    case XK_KP_1:
+        return INDUCT_KEY_KP_1;
+    case XK_KP_2:
+        return INDUCT_KEY_KP_2;
+    case XK_KP_3:
+        return INDUCT_KEY_KP_3;
+    case XK_KP_4:
+        return INDUCT_KEY_KP_4;
+    case XK_KP_5:
+        return INDUCT_KEY_KP_5;
+    case XK_KP_6:
+        return INDUCT_KEY_KP_6;
+    case XK_KP_7:
+        return INDUCT_KEY_KP_7;
+    case XK_KP_8:
+        return INDUCT_KEY_KP_8;
+    case XK_KP_9:
+        return INDUCT_KEY_KP_9;
+    case XK_KP_Decimal:
+    case XK_KP_Separator:
+        return INDUCT_KEY_KP_PERIOD;
+    case XK_KP_Equal:
+        return INDUCT_KEY_KP_EQUAL;
+    case XK_Menu:
+        return INDUCT_KEY_MENU;
+    case XK_Help:
+        return INDUCT_KEY_HELP;
+    case XK_Control_L:
+        return INDUCT_KEY_LEFT_CTRL;
+    case XK_Shift_L:
+        return INDUCT_KEY_LEFT_SHIFT;
+    case XK_Alt_L:
+    case XK_Meta_L:
+        return INDUCT_KEY_LEFT_ALT;
+    case XK_Super_L:
+    case XK_Hyper_L:
+        return INDUCT_KEY_LEFT_SUPER;
+    case XK_Control_R:
+        return INDUCT_KEY_RIGHT_CTRL;
+    case XK_Shift_R:
+        return INDUCT_KEY_RIGHT_SHIFT;
+    case XK_Alt_R:
+    case XK_Meta_R:
+    case XK_ISO_Level3_Shift:
+    case XK_Mode_switch:
+        return INDUCT_KEY_RIGHT_ALT;
+    case XK_Super_R:
+    case XK_Hyper_R:
+        return INDUCT_KEY_RIGHT_SUPER;
+    default:
+        return INDUCT_KEY_NONE;
     }
-    else
-    {
-        switch (keysym)
-        {
-        case XK_BackSpace:
-            keyId = INDUCT_KEY_BACKSPACE;
-            break;
-        case XK_Tab:
-            keyId = INDUCT_KEY_TAB;
-            break;
-        case XK_Return:
-            keyId = INDUCT_KEY_ENTER;
-            break;
-        case XK_Escape:
-            keyId = INDUCT_KEY_ESCAPE;
-            break;
-        case XK_Home:
-            keyId = INDUCT_KEY_HOME;
-            break;
-        case XK_Left:
-            keyId = INDUCT_KEY_LEFT;
-            break;
-        case XK_Up:
-            keyId = INDUCT_KEY_UP;
-            break;
-        case XK_Right:
-            keyId = INDUCT_KEY_RIGHT;
-            break;
-        case XK_Down:
-            keyId = INDUCT_KEY_DOWN;
-            break;
-        case XK_Prior:
-            keyId = INDUCT_KEY_PAGE_UP;
-            break;
-        case XK_Next:
-            keyId = INDUCT_KEY_PAGE_DOWN;
-            break;
-        case XK_End:
-            keyId = INDUCT_KEY_END;
-            break;
-        case XK_Delete:
-            keyId = INDUCT_KEY_DELETE;
-            break;
-        default:
-        {
-            if (keysym >= XK_F1 && keysym <= XK_F12)
-            {
-                keyId = (induct_key_t)(INDUCT_KEY_F1 + (keysym - XK_F1));
-            }
-            break;
-        }
-        }
-    }
+}
 
-    if (keyId == INDUCT_KEY_NONE)
+static void induct_window_push_text(induct_window_t* window, const char* text, size_t textLength)
+{
+    if (!induct_utf8_validate(text, textLength))
     {
         return;
     }
 
     induct_window_event_t event = {0};
-    event.type = INDUCT_WINDOW_EVENT_KEY;
-    event.key.pressed = pressed;
-    event.key.key = keyId;
-    if (key->state & ShiftMask)
+    event.type = INDUCT_WINDOW_EVENT_TEXT;
+    size_t used = 0;
+    size_t offset = 0;
+
+    while (offset < textLength)
     {
-        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_SHIFT;
+        uint32_t codepoint = 0;
+        size_t length = 0;
+        if (!induct_utf8_decode(text + offset, textLength - offset, &codepoint, &length))
+        {
+            return;
+        }
+        offset += length;
+
+        if (codepoint < 0x20u || (codepoint >= 0x7Fu && codepoint <= 0x9Fu))
+        {
+            continue;
+        }
+
+        char encoded[4];
+        const size_t encodedLength = induct_utf8_encode(codepoint, encoded);
+        if (encodedLength == 0)
+        {
+            continue;
+        }
+
+        if (used + encodedLength > sizeof(event.text.text))
+        {
+            event.text.textLength = used;
+            induct_window_push_event(window, &event);
+            used = 0;
+        }
+
+        memcpy(event.text.text + used, encoded, encodedLength);
+        used += encodedLength;
     }
-    if (key->state & ControlMask)
+
+    if (used > 0)
     {
-        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_CTRL;
+        event.text.textLength = used;
+        induct_window_push_event(window, &event);
     }
-    if (key->state & Mod1Mask)
+}
+
+static void induct_window_retrieve_text(induct_window_t* window, XKeyEvent* key, induct_window_modifiers_t modifiers)
+{
+    if ((modifiers & (INDUCT_WINDOW_MODIFIER_CTRL | INDUCT_WINDOW_MODIFIER_ALT | INDUCT_WINDOW_MODIFIER_SUPER)) != 0)
     {
-        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_ALT;
+        return;
     }
-    if (key->state & Mod4Mask)
+
+    char buffer[256] = {0};
+    int length = 0;
+
+    bool hasText = false;
+    if (window->inputContext != NULL)
     {
-        event.key.modifiers |= INDUCT_WINDOW_MODIFIER_SUPER;
+        Status status = XLookupNone;
+        KeySym keysym = NoSymbol;
+        length = Xutf8LookupString(window->inputContext, key, buffer, (int)sizeof(buffer) - 1, &keysym, &status);
+        hasText = status == XLookupChars || status == XLookupBoth;
+    }
+
+    if (!hasText)
+    {
+        KeySym keysym = NoSymbol;
+        length = XLookupString(key, buffer, (int)sizeof(buffer) - 1, &keysym, NULL);
+    }
+
+    if (length <= 0 || (size_t)length >= sizeof(buffer))
+    {
+        return;
+    }
+
+    if (!induct_utf8_validate(buffer, (size_t)length))
+    {
+        return;
+    }
+
+    induct_window_push_text(window, buffer, (size_t)length);
+}
+
+static void induct_window_push_key(induct_window_t* window, XKeyEvent* key, bool pressed)
+{
+    const induct_window_modifiers_t modifiers = induct_window_modifiers_from_state((unsigned int)key->state);
+
+    KeySym keysym = NoSymbol;
+    unsigned int consumedModifiers = 0;
+    if (!XkbLookupKeySym(window->display, key->keycode, (unsigned int)key->state, &consumedModifiers, &keysym))
+    {
+        keysym = XLookupKeysym(key, 0);
+    }
+
+    const induct_key_t keyId = keysym != NoSymbol ? induct_window_keysym_to_key(keysym) : INDUCT_KEY_NONE;
+    if (keyId != INDUCT_KEY_NONE)
+    {
+        induct_window_event_t event = {0};
+        event.type = INDUCT_WINDOW_EVENT_KEY;
+        event.key.pressed = pressed;
+        event.key.key = keyId;
+        event.key.modifiers = modifiers;
+        induct_window_push_event(window, &event);
     }
 
     if (pressed)
     {
-        char buffer[8];
-        int length = XLookupString(key, buffer, sizeof(buffer), NULL, NULL);
-        if (length > 0 && (unsigned int)length <= sizeof(event.key.text))
-        {
-            memcpy(event.key.text, buffer, (size_t)length);
-            event.key.textLength = (uint32_t)length;
-        }
+        induct_window_retrieve_text(window, key, modifiers);
     }
-
-    induct_window_push_event(window, &event);
 }
 
 static void induct_window_push_button(induct_window_t* window, const XButtonEvent* button, bool pressed)
@@ -876,12 +1378,40 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
     while (XPending(window->display))
     {
         XNextEvent(window->display, &event);
+        if (window->inputContext != NULL && XFilterEvent(&event, window->handle))
+        {
+            // ibus for some reason does weird stuff like reporting key events as filtered even tho it isent.
+            if (event.type != KeyPress && event.type != KeyRelease)
+            {
+                continue;
+            }
+        }
         switch (event.type)
         {
         case ClientMessage:
             if ((Atom)event.xclient.data.l[0] == window->wmDeleteWindow)
             {
                 window->shouldClose = true;
+            }
+            break;
+        case FocusIn:
+            window->focused = true;
+            if (window->inputContext != NULL)
+            {
+                XSetICFocus(window->inputContext);
+            }
+            break;
+        case FocusOut:
+            window->focused = false;
+            if (window->inputContext != NULL)
+            {
+                XUnsetICFocus(window->inputContext);
+            }
+            break;
+        case PropertyNotify:
+            if (event.xproperty.atom == window->netWmState)
+            {
+                induct_window_update_maximized(window);
             }
             break;
         case KeyPress:
@@ -901,6 +1431,7 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
             window->mouseX = (double)event.xmotion.x;
             window->mouseY = (double)event.xmotion.y;
             window->mouseInside = true;
+            induct_window_refresh_edge_cursor(window);
             break;
         }
         case ButtonPress:
@@ -913,6 +1444,17 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
                 wheel.wheel.z = event.xbutton.button == Button5 ? 1.0 : -1.0;
                 induct_window_push_event(window, &wheel);
                 break;
+            }
+
+            if (event.xbutton.button == Button1)
+            {
+                const induct_window_resize_direction_t direction =
+                    induct_window_resize_direction_at(window, event.xbutton.x, event.xbutton.y);
+                if (direction != INDUCT_WINDOW_RESIZE_NONE)
+                {
+                    induct_window_begin_resize(window, direction);
+                    break;
+                }
             }
 
             induct_window_push_button(window, &event.xbutton, true);
@@ -941,7 +1483,10 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
             enter.type = INDUCT_WINDOW_EVENT_ENTER;
             induct_window_push_event(window, &enter);
 
+            window->mouseX = (double)event.xcrossing.x;
+            window->mouseY = (double)event.xcrossing.y;
             window->mouseInside = true;
+            induct_window_refresh_edge_cursor(window);
             break;
         }
         case LeaveNotify:
@@ -951,11 +1496,13 @@ void induct_window_poll_events(induct_window_t* window, uint64_t timeout)
             induct_window_push_event(window, &leave);
 
             window->mouseInside = false;
+            induct_window_refresh_edge_cursor(window);
             break;
         }
         case ConfigureNotify:
             window->width = event.xconfigure.width;
             window->height = event.xconfigure.height;
+            induct_window_refresh_edge_cursor(window);
             break;
         case Expose:
             break;

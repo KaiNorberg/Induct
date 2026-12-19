@@ -1,0 +1,26 @@
+// Card component: a grouped surface with a border and consistent inner padding.
+//
+// Takes flat property arguments and child widgets, for example:
+//
+//     (ui.card ("padding" 24) (ui.text (("content" "Hello"))))
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def card (lambda (theme args)
+    (helpers.widget
+        (list
+            ("flex-direction" "column")
+            ("background" theme.surface)
+            ("border-radius" theme.radius-lg)
+            ("border-width" theme.stroke)
+            ("border-color" theme.border)
+            ("padding" theme.space-4)
+            ("row-gap" theme.space-3)
+        )
+        args
+    )
+))
+
+(list
+    ("card" card)
+)

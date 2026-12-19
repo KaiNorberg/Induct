@@ -1,0 +1,160 @@
+// Text field component.
+//
+// Options:
+//   field        State path (string or list) of the string the field edits. Provides value
+//                and the default on-change.
+//   value        Explicit string value. Overrides the value read from field.
+//   on-change    Called with the state after the field write and the new value, and returns
+//                the next state when the text changes. Handles the change alone when no field
+//                is set.
+//   on-submit    Called with (state value) when Enter is pressed on the field.
+//   placeholder  Hint text shown while the value is empty. Optional.
+//   size         "sm" | "md" | "lg", defaults to "md".
+//   disabled     Boolean, defaults to false. Drops handlers and interaction.
+//   on-key-down  Optional low-level key handler; runs after built-in editing when editable.
+//                Printable text is delivered through the built-in on-text-input handler.
+
+(def native (import "build/induct.rdt.so"))
+(def helpers (import "induct/helpers.rdt"))
+
+(def key-backspace (native.key-code "backspace"))
+(def key-enter (native.key-code "enter"))
+
+(def text-field (lambda (theme state props)
+    (def tokens (helpers.field-tokens theme))
+    (def id (get-in props "id"))
+    (def placeholder (get-in props "placeholder" none))
+    (def disabled (get-in props "disabled" false))
+    (def size-name (get-in props "size" "md"))
+    (def size (helpers.size-of theme "control-size" size-name))
+    (def flags (helpers.flags state id))
+
+    (def raw-value (helpers.bound-value state props "value" ""))
+    (def value (if (none? raw-value) "" raw-value))
+    (def empty (== (len value) 0))
+
+    (def change (helpers.change-handler props))
+    (def submit (get-in props "on-submit" none))
+    (def raw-key (get-in props "on-key-down" none))
+    (def can-edit (not (none? change)))
+    (def focusable (and (not disabled) (or can-edit (not (none? raw-key)) (not (none? submit)))))
+
+    (def shown (if empty
+        (if (none? placeholder) "" placeholder)
+        value
+    ))
+
+    (def text-color (cond
+        (disabled theme.text-disabled)
+        ((and empty (not (none? placeholder))) tokens.muted)
+        (true tokens.fg)
+    ))
+
+    (def bg (if disabled theme.disabled-bg tokens.bg))
+
+    (def border (cond
+        (disabled tokens.border)
+        (flags.focused theme.accent)
+        (flags.hovered tokens.border-hover)
+        (true tokens.border)
+    ))
+
+    (def text-child (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("content" shown)
+        ("color" text-color)
+        ("font-size" size.font)
+    ))
+
+    (def text-part (if (== (len shown) 0) () (list text-child)))
+
+    (def caret (list
+        ("paint" native.paint.caret)
+        ("min-width" 2)
+        ("max-width" 2)
+        ("min-height" 16)
+        ("max-height" 16)
+        ("flex-shrink" 0)
+        ("color" tokens.fg)
+    ))
+
+    (def children (if (and flags.focused can-edit)
+        (if empty
+            (prepend text-part caret)
+            (append text-part caret)
+        )
+        text-part
+    ))
+
+    (def edit-handler (lambda (state)
+        (def key (get-in state "ui-key" none))
+        (def text (get-in state "ui-text" none))
+        (def current-raw (helpers.bound-value state props "value" ""))
+        (def current (if (none? current-raw) "" current-raw))
+        (cond
+            ((== key key-backspace)
+                (if (or (not can-edit) (== (len current) 0))
+                    state
+                    (helpers.emit-change state change (native.utf8-backspace current))
+                )
+            )
+            ((== key key-enter)
+                (if (none? submit)
+                    state
+                    (submit state current)
+                )
+            )
+            ((and can-edit (not (none? text)) (not (== (len text) 0)))
+                (helpers.emit-change state change (concat current text))
+            )
+            (true state)
+        )
+    ))
+
+    (def final-key (if disabled
+        none
+        (if (not (or can-edit (not (none? submit))))
+            raw-key
+            (if (none? raw-key)
+                edit-handler
+                (lambda (state)
+                    (raw-key (edit-handler state))
+                )
+            )
+        )
+    ))
+
+    (def style (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("justify-content" "flex-start")
+        ("min-height" size.height)
+        ("padding" (list size.padding-x 0 size.padding-x 0))
+        ("border-radius" theme.radius-md)
+        ("border-width" theme.stroke)
+        ("border-color" border)
+        ("background" bg)
+        ("color" tokens.fg)
+        ("font-size" size.font)
+        ("focusable" focusable)
+        ("cursor" (if disabled "not-allowed" (if focusable "text" "default")))
+        ("transition" theme.motion-fast)
+        ("transition-easing" "ease-out")
+    ))
+
+    (def clean (helpers.strip-props props (list
+        "field" "value" "on-change" "on-submit" "placeholder" "size" "disabled" "on-key-down"
+        "on-text-input"
+    )))
+    (def merged (merge style clean))
+    (def base (if disabled (helpers.disable merged) merged))
+    (merge
+        base
+        (if (none? final-key) () (list ("on-key-down" final-key)))
+        (if (and (not disabled) can-edit) (list ("on-text-input" edit-handler)) ())
+        (list ("children" children))
+    )
+))
+
+(list ("text-field" text-field))

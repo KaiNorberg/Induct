@@ -1,0 +1,100 @@
+// Light theme.
+
+(list
+    // Color roles
+    ("bg" 0xFFFAFAFA)
+    ("surface" 0xFFF0F2F3)
+    ("surface-2" 0xFFE1E5E7)
+    ("surface-3" 0xFFC4CBCF)
+    ("control" 0xFFE8ECEE)
+    ("control-hover" 0xFFDDE2E5)
+    ("control-active" 0xFFD1D8DB)
+    ("border" 0xFFC4CBCF)
+    ("border-strong" 0xFF93A0A6)
+    ("text" 0xFF2E3B41)
+    ("text-muted" 0xFF55636A)
+    ("text-bright" 0xFF101619)
+    ("text-disabled" 0xFF9AA6AB)
+    ("accent" 0xFF1565C0)
+    ("accent-hover" 0xFF1E74D3)
+    ("accent-active" 0xFF1157A8)
+    ("on-accent" 0xFFFFFFFF)
+    ("danger" 0xFFD32F2F)
+    ("danger-hover" 0xFFE03B3B)
+    ("danger-active" 0xFFB52424)
+    ("on-danger" 0xFFFFFFFF)
+    ("success" 0xFF2E7D32)
+    ("warning" 0xFFE65100)
+    ("info" 0xFF00707A)
+    ("disabled-bg" 0xFFEDF0F1)
+    ("focus-ring" 0xFF1565C0)
+    ("focus-ring-on" 0xFFFFFFFF)
+    ("ghost-hover" 0x14000000)
+    ("ghost-active" 0x24000000)
+    ("switch-thumb" 0xFFFFFFFF)
+    ("switch-thumb-on" 0xFFFFFFFF)
+
+    // Metrics
+    ("stroke" 1)
+
+    ("radius-sm" 6)
+    ("radius-md" 8)
+    ("radius-lg" 12)
+    ("radius-full" 9999)
+
+    ("space-1" 4)
+    ("space-2" 8)
+    ("space-3" 12)
+    ("space-4" 16)
+    ("space-5" 24)
+    ("space-6" 32)
+
+    ("text-sm" 12)
+    ("text-md" 14)
+    ("text-lg" 16)
+    ("text-xl" 20)
+    ("text-2xl" 26)
+
+    ("motion-fast" 100)
+    ("motion-normal" 150)
+
+    ("control-size" (list
+        ("sm" (list ("height" 24) ("padding-x" 8) ("font" 12) ("gap" 6)))
+        ("md" (list ("height" 32) ("padding-x" 12) ("font" 14) ("gap" 8)))
+        ("lg" (list ("height" 40) ("padding-x" 16) ("font" 16) ("gap" 10)))
+    ))
+
+    ("icon-size" (list
+        ("sm" 14)
+        ("md" 16)
+        ("lg" 20)
+    ))
+
+    ("checkbox-indicator-size" (list
+        ("sm" 16)
+        ("md" 18)
+        ("lg" 20)
+    ))
+
+    ("switch-size" (list
+        ("sm" (list ("width" 32) ("height" 18) ("thumb" 12)))
+        ("md" (list ("width" 38) ("height" 22) ("thumb" 16)))
+        ("lg" (list ("width" 46) ("height" 26) ("thumb" 20)))
+    ))
+
+    ("icon-font" "assets/fonts/lucide.ttf")
+    ("icon-codepoints" (import "induct/icon_codepoints.rdt"))
+
+    ("font" "assets/fonts/GeistSans.ttf")
+    ("font-mono" "assets/fonts/GeistMono.ttf")    
+
+    ("font-weight" 400)
+    ("font-weight-thin" 100)
+    ("font-weight-light" 300)
+    ("font-weight-regular" 400)
+    ("font-weight-medium" 500)
+    ("font-weight-semibold" 600)
+    ("font-weight-bold" 700)
+    ("font-weight-extrabold" 800)
+    ("font-weight-black" 900)
+)

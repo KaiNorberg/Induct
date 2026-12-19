@@ -7,14 +7,30 @@
 #include <reduct/reduct.h>
 
 #include <math.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
+static void induct_software_report_fill_width(size_t width, size_t maxWidth)
+{
+    // This is here becouse there is some weird but very rare segmentation fault happening and i dont know why.
+    // I cant seem to really trace any cause to it either so we just skip the memset if it is about to happen.
+    fprintf(stderr,
+        "induct: renderer: ERROR: pixel fill width %zu exceeds texture width %zu; skipping fill\n",
+        width, maxWidth);
+}
+
+static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n, size_t maxWidth)
 {
     uint32_t* p = (uint32_t*)s;
     uint64_t c64 = ((uint64_t)c.argb << 32) | (uint64_t)c.argb;
+
+    if (n > maxWidth)
+    {
+        induct_software_report_fill_width(n, maxWidth);
+        return s;
+    }
 
     if (((uintptr_t)p & 7) && n > 0)
     {
@@ -25,6 +41,12 @@ static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
     uint64_t* p64 = (uint64_t*)p;
     while (n >= 16)
     {
+        if (n > maxWidth)
+        {
+            induct_software_report_fill_width(n, maxWidth);
+            return s;
+        }
+
         p64[0] = c64;
         p64[1] = c64;
         p64[2] = c64;
@@ -39,6 +61,12 @@ static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
 
     while (n >= 4)
     {
+        if (n > maxWidth)
+        {
+            induct_software_report_fill_width(n, maxWidth);
+            return s;
+        }
+
         p64[0] = c64;
         p64[1] = c64;
         p64 += 2;
@@ -46,8 +74,14 @@ static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
     }
 
     p = (uint32_t*)p64;
-    while (n)
+    while (n > 0)
     {
+        if (n > maxWidth)
+        {
+            induct_software_report_fill_width(n, maxWidth);
+            return s;
+        }
+
         *p++ = c.argb;
         n--;
     }
@@ -55,6 +89,7 @@ static void* induct_software_memset_pixel(void* s, induct_pixel_t c, size_t n)
     return s;
 }
 
+#define INDUCT_SOFTWARE_TAU (2 * M_PI)
 #define INDUCT_SOFTWARE_COVERAGE(_d) ((_d) <= -0.5 ? 1.0 : ((_d) >= 0.5 ? 0.0 : 0.5 - (_d)))
 
 static double induct_software_rrect_sdf(double px, double py, double left, double top, double right, double bottom,
@@ -395,7 +430,7 @@ static void induct_software_draw_rect(induct_renderer_t* renderer, induct_rect_t
         for (int32_t y = (int32_t)clipped.top; y < (int32_t)clipped.bottom; y++)
         {
             induct_software_memset_pixel(target->pixels + y * target->width + (int32_t)clipped.left, color,
-                (size_t)((int32_t)clipped.right - (int32_t)clipped.left));
+                (size_t)((int32_t)clipped.right - (int32_t)clipped.left), (size_t)target->width);
         }
         return;
     }
@@ -470,7 +505,7 @@ static void induct_software_draw_box_band(induct_software_texture_t* target, con
             if (box->background.a == 0xFF)
             {
                 induct_software_memset_pixel(row + (int32_t)band.left, box->background,
-                    (size_t)((int32_t)band.right - (int32_t)band.left));
+                    (size_t)((int32_t)band.right - (int32_t)band.left), (size_t)target->width);
             }
             else
             {
@@ -598,7 +633,7 @@ static void induct_software_draw_box(induct_renderer_t* renderer, induct_rect_t 
             for (int32_t y = (int32_t)safeRect.top; y < (int32_t)safeRect.bottom; y++)
             {
                 induct_software_memset_pixel(target->pixels + y * target->width + (int32_t)safeRect.left,
-                    box->background, (size_t)INDUCT_RECT_WIDTH(safeRect));
+                    box->background, (size_t)INDUCT_RECT_WIDTH(safeRect), (size_t)target->width);
             }
         }
         else
@@ -793,6 +828,43 @@ static void induct_software_update_texture(induct_renderer_t* renderer, induct_t
     }
 }
 
+static void induct_software_read_texture(induct_renderer_t* renderer, induct_texture_t textureId, induct_rect_t rect,
+    induct_pixel_t* pixels)
+{
+    induct_software_t* software = (induct_software_t*)renderer;
+    if (textureId >= INDUCT_SOFTWARE_MAX_TEXTURES || software->textures[textureId].pixels == NULL)
+    {
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "invalid texture handle");
+    }
+
+    if (pixels == NULL)
+    {
+        return;
+    }
+
+    induct_software_texture_t* texture = &software->textures[textureId];
+    rect = induct_software_snap_rect(rect);
+
+    const induct_rect_t bounds = INDUCT_RECT(0, 0, (double)texture->width, (double)texture->height);
+    if (!INDUCT_RECT_VALID(rect) || rect.left < bounds.left || rect.top < bounds.top || rect.right > bounds.right ||
+        rect.bottom > bounds.bottom)
+    {
+        REDUCT_ERROR_THROW(induct_window_get_reduct(software->window), "read rectangle out of bounds");
+    }
+
+    const int32_t left = (int32_t)rect.left;
+    const int32_t top = (int32_t)rect.top;
+    const int32_t width = (int32_t)INDUCT_RECT_WIDTH(rect);
+    const int32_t height = (int32_t)INDUCT_RECT_HEIGHT(rect);
+
+    for (int32_t y = 0; y < height; y++)
+    {
+        memcpy(pixels + (size_t)(y * width),
+            texture->pixels + (size_t)((top + y) * (int32_t)texture->width + left),
+            (size_t)width * sizeof(induct_pixel_t));
+    }
+}
+
 static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rect_t dest, induct_rect_t src,
     induct_texture_t textureId, induct_pixel_t tint)
 {
@@ -942,6 +1014,18 @@ static void induct_software_draw_texture(induct_renderer_t* renderer, induct_rec
     }
 }
 
+static induct_box_t induct_software_circle_box(double radius, induct_pixel_t background)
+{
+    induct_box_t box;
+    memset(&box, 0, sizeof(box));
+    box.background = background;
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        box.borderRadius[i] = radius;
+    }
+    return box;
+}
+
 static void induct_software_draw_circle(induct_renderer_t* renderer, double x, double y, double radius,
     induct_pixel_t color)
 {
@@ -952,40 +1036,95 @@ static void induct_software_draw_circle(induct_renderer_t* renderer, double x, d
         return;
     }
 
-    induct_box_t box;
-    memset(&box, 0, sizeof(box));
-    box.background = color;
-
-    for (uint32_t i = 0; i < 4; i++)
-    {
-        box.borderRadius[i] = radius;
-    }
-
+    const induct_box_t box = induct_software_circle_box(radius, color);
     induct_software_draw_box(renderer, INDUCT_RECT_FROM_CENTER(x, y, radius * 2.0, radius * 2.0), &box);
 }
 
-static void induct_software_draw_circle_border(induct_renderer_t* renderer, double x, double y, double radius,
-    double thickness, induct_pixel_t color)
+static void induct_software_draw_arc(induct_renderer_t* renderer, double x, double y, double radius,
+    double startAngle, double sweepAngle, double thickness, induct_pixel_t color)
 {
-    /// @todo Implement a proper circle renderer.
-
-    if (radius <= 0.0 || thickness <= 0.0)
+    if (radius <= 0.0 || thickness <= 0.0 || sweepAngle == 0.0 || color.a == 0)
     {
         return;
     }
 
-    induct_box_t box;
-    memset(&box, 0, sizeof(box));
-    box.background = INDUCT_PIXEL(0, 0, 0, 0);
-
-    for (uint32_t i = 0; i < 4; i++)
+    if (sweepAngle < 0.0)
     {
-        box.borderRadius[i] = radius;
-        box.borderWidth[i] = thickness;
-        box.borderColor[i] = color;
+        startAngle += sweepAngle;
+        sweepAngle = -sweepAngle;
     }
 
-    induct_software_draw_box(renderer, INDUCT_RECT_FROM_CENTER(x, y, radius * 2.0, radius * 2.0), &box);
+    const bool fullCircle = sweepAngle >= INDUCT_SOFTWARE_TAU - 1e-9;
+    if (fullCircle)
+    {
+        sweepAngle = INDUCT_SOFTWARE_TAU;
+    }
+
+    const double halfThickness = thickness * 0.5;
+    const double outer = radius + halfThickness + 1.0;
+    const induct_rect_t bounds = INDUCT_RECT_FROM_CENTER(x, y, outer * 2.0, outer * 2.0);
+
+    induct_software_t* software = (induct_software_t*)renderer;
+    induct_software_texture_t* target;
+    induct_rect_t clipped;
+    induct_blend_mode_t blendMode;
+    induct_software_get_target(software, bounds, &target, &clipped, &blendMode);
+    (void)blendMode;
+
+    if (!INDUCT_RECT_VALID(clipped))
+    {
+        return;
+    }
+
+    const double endAngle = startAngle + sweepAngle;
+    const double startX = x + cos(startAngle) * radius;
+    const double startY = y + sin(startAngle) * radius;
+    const double endX = x + cos(endAngle) * radius;
+    const double endY = y + sin(endAngle) * radius;
+
+    for (int32_t py = (int32_t)clipped.top; py < (int32_t)clipped.bottom; py++)
+    {
+        induct_pixel_t* row = target->pixels + py * target->width;
+        for (int32_t px = (int32_t)clipped.left; px < (int32_t)clipped.right; px++)
+        {
+            const double dx = (double)px + 0.5 - x;
+            const double dy = (double)py + 0.5 - y;
+            const double radial = hypot(dx, dy);
+
+            double centerDistance;
+            if (fullCircle)
+            {
+                centerDistance = fabs(radial - radius);
+            }
+            else
+            {
+                double angle = fmod(atan2(dy, dx) - startAngle, INDUCT_SOFTWARE_TAU);
+                if (angle < 0.0)
+                {
+                    angle += INDUCT_SOFTWARE_TAU;
+                }
+
+                if (angle <= sweepAngle)
+                {
+                    centerDistance = fabs(radial - radius);
+                }
+                else
+                {
+                    const double toStart = hypot((double)px + 0.5 - startX, (double)py + 0.5 - startY);
+                    const double toEnd = hypot((double)px + 0.5 - endX, (double)py + 0.5 - endY);
+                    centerDistance = fmin(toStart, toEnd);
+                }
+            }
+
+            const double alpha = INDUCT_SOFTWARE_COVERAGE(centerDistance - halfThickness);
+            if (alpha > 0.0)
+            {
+                induct_pixel_t src = color;
+                src.a = (uint8_t)((double)src.a * alpha + 0.5);
+                row[px] = INDUCT_PIXEL_BLEND(row[px], src);
+            }
+        }
+    }
 }
 
 static induct_renderer_backend_t softwareBackend = {
@@ -995,6 +1134,7 @@ static induct_renderer_backend_t softwareBackend = {
     .create_texture = induct_software_create_texture,
     .destroy_texture = induct_software_destroy_texture,
     .update_texture = induct_software_update_texture,
+    .read_texture = induct_software_read_texture,
     .push_target = induct_software_push_target,
     .pop_target = induct_software_pop_target,
     .push_clip = induct_software_push_clip,
@@ -1010,7 +1150,7 @@ static induct_renderer_backend_t softwareBackend = {
     .draw_rect_border = induct_software_draw_rect_border,
     .draw_box = induct_software_draw_box,
     .draw_circle = induct_software_draw_circle,
-    .draw_circle_border = induct_software_draw_circle_border,
+    .draw_arc = induct_software_draw_arc,
     .draw_texture = induct_software_draw_texture,
 };
 

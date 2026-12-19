@@ -1,5 +1,4 @@
-#ifndef INDUCT_VIEW_H
-#define INDUCT_VIEW_H 1
+#pragma once
 
 #include <reduct/reduct.h>
 
@@ -77,12 +76,23 @@
  * ### ui-button
  *
  * The one-based index of the button that triggered the event, present on `on-press`, `on-release`,
- * `on-click` and `on-drag` payloads.
+ * `on-click`, `on-drag` and pointer-triggered `on-activate` payloads.
  *
  * ### ui-click-count
  *
- * The number of consecutive clicks in a sequence, present on `on-press` and `on-click` payloads. A double click reports
- * `2`, a triple click `3`, and so on.
+ * The number of consecutive clicks in a sequence, present on `on-press`, `on-click` and pointer-triggered
+ * `on-activate` payloads. A double click reports `2`, a triple click `3`, and so on.
+ *
+ * ### ui-key / ui-modifiers
+ *
+ * Present on `on-key-down` and `on-key-up` payloads. `ui-key` is a platform-independent
+ * @ref induct_key_t USB HID keyboard usage value and `ui-modifiers` is a bitmask of
+ * @ref induct_window_modifiers_t values held during the event.
+ *
+ * ### ui-text
+ *
+ * The UTF-8 string committed by a text input event, present on `on-text-input` payloads. It may
+ * contain one or more Unicode code points and is distinct from key events.
  *
  * ---
  *
@@ -92,16 +102,34 @@
  * UI state and UI event state injected, and returning the new application state.
  *
  * Handlers are resolved by walking from the event target widget towards the root and dispatching to
- * the nearest self-or-ancestor with the relevant handler, such that a click on the label of a button
- * invokes the `on-click` of the button. Dispatch stops at the first handler found.
+ * the nearest self-or-ancestor with the relevant handler, such that an activation on the label of a
+ * button invokes the `on-activate` or `on-click` of the button. Dispatch stops at the first handler found.
  *
  * Included below is a list of all event handler properties.
+ *
+ * ### on-activate
+ *
+ * Invoked either when the primary button is released over the same widget, or a descendant of the widget, that the
+ * press occurred on, or when Enter is pressed or Space is released on a focused widget or one of its ancestors. If both
+ * `on-activate` and `on-click` are present, pointer clicks invoke `on-activate` and not `on-click`. Pointer-triggered
+ * activation receives the click payload while keyboard-triggered activation receives an empty payload. Focused widgets
+ * with `on-key-down` or `on-key-up` handlers manage their own keyboard behavior and do not receive generic keyboard
+ * activation.
+ *
+ * ### on-submit
+ *
+ * Invoked when Enter is pressed on a focused widget or one of its ancestors. If both `on-submit` and `on-activate` are
+ * present, Enter invokes `on-submit` while Space still invokes `on-activate`.
+ *
+ * Receives an empty payload. Focused widgets with `on-key-down` or `on-key-up` handlers manage their own keyboard
+ * behavior and do not receive generic submission.
  *
  * ### on-click
  *
  * Invoked when the primary button is released over the same widget, or a descendant of the widget,
  * that the press occurred on. Moving the pointer off of the widget between press and release
- * cancels the click.
+ * cancels the click. This is a pointer event meaning that keyboard activation does not invoke it, use
+ * `on-activate` for activation from both pointer and keyboard input.
  *
  * ### on-press / on-release
  *
@@ -122,9 +150,18 @@
  * Invoked when the focused widget changes. `on-blur` is invoked on the previously focused chain
  * before `on-focus` is invoked on the newly focused chain.
  *
+ * ### on-text-input
+ *
+ * Invoked when committed UTF-8 text input arrives for the focused widget.
+ * Receives `ui-text`, a UTF-8 string containing the committed text. Text input is separate from key
+ * events: character insertion should be handled here, while commands such as Enter, Backspace and
+ * shortcuts are handled through `on-key-down` / `on-key-up`.
+ *
  * ### on-key-down / on-key-up
  *
- * @todo Key handlers
+ * Invoked when a key is pressed or released on the focused widget or one of its ancestors.
+ * Receives `ui-key`, the @ref induct_key_t USB HID keyboard usage identifier for the key, and
+ * `ui-modifiers`, the modifier bitmask active during the event.
  *
  * ---
  *
@@ -397,6 +434,15 @@
  * - **Initial:** 16.0
  * - **Required:** No
  *
+ * ## font-weight
+ *
+ * The weight of the text.
+ *
+ * - **Value:** number
+ * - **Values:** 100 to 900
+ * - **Initial:** 0, inherit the default font weight of the renderer
+ * - **Required:** No
+ *
  * ## image
  *
  * Path to an image drawn in the content box, behind any text.
@@ -567,5 +613,3 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
     size_t count, reduct_handle_t state, uint64_t now);
 
 /** @} */
-
-#endif

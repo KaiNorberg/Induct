@@ -1,5 +1,4 @@
-#ifndef INDUCT_DEFS_H
-#define INDUCT_DEFS_H 1
+#pragma once
 
 #if defined(_WIN32) || defined(__CYGWIN__)
 #ifdef INDUCT_BUILD_LIB
@@ -19,5 +18,3 @@
 
 #include <stdint.h>
 #include <time.h>
-
-#endif

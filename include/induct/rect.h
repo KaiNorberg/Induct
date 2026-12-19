@@ -1,5 +1,4 @@
-#ifndef INDUCT_RECT_H
-#define INDUCT_RECT_H 1
+#pragma once
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -346,5 +345,3 @@ static inline bool induct_rect_clip_dual(induct_rect_t dstBounds, induct_rect_t 
 }
 
 /** @} */
-
-#endif

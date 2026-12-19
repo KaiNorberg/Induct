@@ -1,0 +1,111 @@
+// Checkbox component.
+//
+// Options:
+//   checked   Boolean value. Overrides the value read from field.
+//   field     State path (string or list) for the checked boolean. Provides checked and
+//             the default on-change.
+//   on-change Called with the state after the field write and the new checked value, and
+//             returns the next state when toggled. Handles the change alone when no field
+//             is set. Toggling is attached as on-activate; a raw
+//             on-click is only kept as a pointer fallback when no field or on-change is given.
+//   label     Label text drawn to the right of the indicator. Optional.
+//   size      "sm" | "md" | "lg", defaults to "md".
+//   disabled  Boolean, defaults to false. Drops handlers and interaction.
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def checkbox (lambda (theme state props)
+    (def tokens (helpers.checkbox-tokens theme))
+    (def id (get-in props "id"))
+    (def checked (helpers.bound-value state props "checked" false))
+    (def change (helpers.change-handler props))
+    (def raw-click (get-in props "on-click" none))
+    (def disabled (get-in props "disabled" false))
+    (def label (get-in props "label" none))
+    (def size-name (get-in props "size" "md"))
+    (def size (helpers.size-of theme "control-size" size-name))
+    (def flags (helpers.flags state id))
+    (def indicator-size (helpers.size-of theme "checkbox-indicator-size" size-name))
+
+    (def border-color (cond
+        (disabled tokens.border)
+        (flags.focused (if checked tokens.focus-on tokens.focus))
+        (flags.hovered tokens.border-hover)
+        (true tokens.border)
+    ))
+
+    (def fill (if disabled
+        (if checked theme.disabled-bg tokens.bg)
+        (if checked
+            (cond
+                (flags.active tokens.checked-active)
+                (flags.hovered tokens.checked-hover)
+                (true tokens.checked)
+            )
+            (cond
+                (flags.active tokens.bg-active)
+                (flags.hovered tokens.bg-hover)
+                (true tokens.bg)
+            )
+        )
+    ))
+
+    (def indicator (merge
+        (list
+            ("min-width" indicator-size)
+            ("max-width" indicator-size)
+            ("min-height" indicator-size)
+            ("max-height" indicator-size)
+            ("flex-shrink" 0)
+            ("border-radius" theme.radius-sm)
+            ("border-width" theme.stroke)
+            ("border-color" border-color)
+            ("background" fill)
+            ("transition" theme.motion-fast)
+            ("transition-easing" "ease-out")
+        )
+        (if checked
+            (merge
+                (helpers.icon-props theme "check" (- indicator-size 4))
+                (list ("color" (if disabled theme.text-disabled tokens.check)))
+            )
+            ()
+        )
+    ))
+
+    (def label-widget (helpers.label-props theme props size disabled))
+
+    (def children (if (none? label)
+        (list indicator)
+        (list indicator label-widget)
+    ))
+
+    (def style (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("column-gap" size.gap)
+        ("cursor" (if disabled "not-allowed" "pointer"))
+        ("focusable" (not disabled))
+    ))
+
+    (def toggle (helpers.toggle-handler props change))
+
+    (def clean (helpers.strip-props props (list
+        "checked" "field" "on-change" "label" "size" "disabled" "on-click"
+    )))
+    (def merged (merge style clean))
+    (def with-handler (if (none? change)
+        (if (none? raw-click)
+            merged
+            (merge merged (list ("on-click" raw-click)))
+        )
+        (merge merged (list ("on-activate" toggle)))
+    ))
+    (def base (if disabled (helpers.disable with-handler) with-handler))
+
+    (merge base (list ("children" children)))
+))
+
+(list
+    ("checkbox" checkbox)
+)

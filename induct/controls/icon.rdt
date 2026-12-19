@@ -1,0 +1,32 @@
+// Icon component.
+//
+// Options:
+//   icon   Icon name from the theme's icon set. Defaults to "dot".
+//   size   "sm" | "md" | "lg", defaults to "md".
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def icon (lambda (theme props)
+    (def name (get-in props "icon" "dot"))
+    (def size (helpers.size-of theme "icon-size" (get-in props "size" "md")))
+    (def clean (dissoc-in (dissoc-in props "icon") "size"))
+
+    (merge
+        (merge
+            (list
+                ("min-width" size)
+                ("max-width" size)
+                ("min-height" size)
+                ("max-height" size)
+                ("flex-shrink" 0)
+                ("color" theme.text)
+            )
+            (helpers.icon-props theme name size)
+        )
+        clean
+    )
+))
+
+(list
+    ("icon" icon)
+)

@@ -9,6 +9,7 @@
 typedef struct induct_cache_entry
 {
     char* key;
+    size_t keyLength;
     void* value;
     uint64_t hash;
     uint64_t used;
@@ -27,21 +28,24 @@ struct induct_cache
     induct_cache_entry_t* entries;
 };
 
-static uint64_t induct_cache_hash(const char* key)
+static uint64_t induct_cache_hash(const char* key, size_t keyLength)
 {
-    return reduct_hash(key, strlen(key));
+    return reduct_hash(key, keyLength);
 }
 
-static char* induct_cache_key_new(reduct_t* reduct, const char* key)
+static char* induct_cache_key_new(reduct_t* reduct, const char* key, size_t keyLength)
 {
-    const size_t length = strlen(key) + 1;
-    char* copy = malloc(length);
+    char* copy = malloc(keyLength + 1);
     if (copy == NULL)
     {
         REDUCT_ERROR_THROW(reduct, "out of memory");
     }
 
-    memcpy(copy, key, length);
+    if (keyLength > 0)
+    {
+        memcpy(copy, key, keyLength);
+    }
+    copy[keyLength] = '\0';
     return copy;
 }
 
@@ -56,11 +60,13 @@ static void induct_cache_entry_release(induct_cache_t* cache, induct_cache_entry
 
     free(entry->key);
     entry->key = NULL;
+    entry->keyLength = 0;
     entry->value = NULL;
     entry->tombstone = true;
 }
 
-static void induct_cache_insert(induct_cache_t* cache, char* key, void* value, uint64_t hash, uint64_t used)
+static void induct_cache_insert(induct_cache_t* cache, char* key, size_t keyLength, void* value, uint64_t hash,
+    uint64_t used)
 {
     const uint32_t mask = cache->buckets - 1;
     uint32_t index = (uint32_t)hash & mask;
@@ -76,6 +82,7 @@ static void induct_cache_insert(induct_cache_t* cache, char* key, void* value, u
     }
 
     cache->entries[index].key = key;
+    cache->entries[index].keyLength = keyLength;
     cache->entries[index].value = value;
     cache->entries[index].hash = hash;
     cache->entries[index].used = used;
@@ -101,14 +108,16 @@ static void induct_cache_grow(induct_cache_t* cache)
     {
         if (previous[i].key != NULL)
         {
-            induct_cache_insert(cache, previous[i].key, previous[i].value, previous[i].hash, previous[i].used);
+            induct_cache_insert(cache, previous[i].key, previous[i].keyLength, previous[i].value, previous[i].hash,
+                previous[i].used);
         }
     }
 
     free(previous);
 }
 
-static induct_cache_entry_t* induct_cache_find(const induct_cache_t* cache, const char* key, uint64_t hash)
+static induct_cache_entry_t* induct_cache_find(const induct_cache_t* cache, const char* key, size_t keyLength,
+    uint64_t hash)
 {
     if (cache->buckets == 0)
     {
@@ -121,7 +130,8 @@ static induct_cache_entry_t* induct_cache_find(const induct_cache_t* cache, cons
     while (cache->entries[index].key != NULL || cache->entries[index].tombstone)
     {
         induct_cache_entry_t* entry = &cache->entries[index];
-        if (entry->key != NULL && entry->hash == hash && strcmp(entry->key, key) == 0)
+        if (entry->key != NULL && entry->hash == hash && entry->keyLength == keyLength &&
+            (keyLength == 0 || memcmp(entry->key, key, keyLength) == 0))
         {
             return entry;
         }
@@ -202,12 +212,12 @@ void induct_cache_clear(induct_cache_t* cache)
     cache->occupied = 0;
 }
 
-void* induct_cache_get(induct_cache_t* cache, const char* key, uint64_t now)
+void* induct_cache_get(induct_cache_t* cache, const char* key, size_t keyLength, uint64_t now)
 {
     assert(cache != NULL);
     assert(key != NULL);
 
-    induct_cache_entry_t* entry = induct_cache_find(cache, key, induct_cache_hash(key));
+    induct_cache_entry_t* entry = induct_cache_find(cache, key, keyLength, induct_cache_hash(key, keyLength));
     if (entry == NULL)
     {
         return NULL;
@@ -217,7 +227,7 @@ void* induct_cache_get(induct_cache_t* cache, const char* key, uint64_t now)
     return entry->value;
 }
 
-bool induct_cache_put(induct_cache_t* cache, const char* key, void* value, uint64_t now)
+bool induct_cache_put(induct_cache_t* cache, const char* key, size_t keyLength, void* value, uint64_t now)
 {
     assert(cache != NULL);
 
@@ -226,9 +236,9 @@ bool induct_cache_put(induct_cache_t* cache, const char* key, void* value, uint6
         return false;
     }
 
-    const uint64_t hash = induct_cache_hash(key);
+    const uint64_t hash = induct_cache_hash(key, keyLength);
 
-    induct_cache_entry_t* existing = induct_cache_find(cache, key, hash);
+    induct_cache_entry_t* existing = induct_cache_find(cache, key, keyLength, hash);
     if (existing != NULL)
     {
         if (cache->destroy != NULL && existing->value != value)
@@ -251,11 +261,11 @@ bool induct_cache_put(induct_cache_t* cache, const char* key, void* value, uint6
         induct_cache_grow(cache);
     }
 
-    induct_cache_insert(cache, induct_cache_key_new(cache->reduct, key), value, hash, now);
+    induct_cache_insert(cache, induct_cache_key_new(cache->reduct, key, keyLength), keyLength, value, hash, now);
     return true;
 }
 
-void induct_cache_remove(induct_cache_t* cache, const char* key)
+void induct_cache_remove(induct_cache_t* cache, const char* key, size_t keyLength)
 {
     assert(cache != NULL);
 
@@ -264,7 +274,7 @@ void induct_cache_remove(induct_cache_t* cache, const char* key)
         return;
     }
 
-    induct_cache_entry_t* entry = induct_cache_find(cache, key, induct_cache_hash(key));
+    induct_cache_entry_t* entry = induct_cache_find(cache, key, keyLength, induct_cache_hash(key, keyLength));
     if (entry == NULL)
     {
         return;
@@ -280,3 +290,113 @@ uint32_t induct_cache_count(const induct_cache_t* cache)
 
     return cache->count;
 }
+
+#ifdef INDUCT_TESTING
+
+#include "test.h"
+
+static void induct_test_cache_destroy(void* user, const char* key, void* value)
+{
+    (void)key;
+    (void)value;
+
+    int32_t* counter = user;
+    (*counter)++;
+}
+
+INDUCT_TEST_DEFINE(cache_insert_get_remove)
+{
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, NULL, NULL);
+
+    static int a;
+    static int b;
+
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 0);
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "a", 1, &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "b", 1, &b, 2));
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 2);
+
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 1, 3) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 1, 3) == &b);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "missing", 7, 3) == NULL);
+
+    induct_cache_remove(cache, "a", 1);
+
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 1);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 1, 4) == NULL);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 1, 4) == &b);
+
+    induct_cache_free(cache);
+}
+
+INDUCT_TEST_DEFINE(cache_lru_eviction)
+{
+    int32_t destroyed = 0;
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 2, induct_test_cache_destroy, &destroyed);
+
+    static int a;
+    static int b;
+    static int c;
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "a", 1, &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "b", 1, &b, 2));
+
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 1, 3) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "c", 1, &c, 4));
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 1);
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 2);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 1, 5) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "b", 1, 5) == NULL);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "c", 1, 5) == &c);
+
+    induct_cache_free(cache);
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 3);
+}
+
+INDUCT_TEST_DEFINE(cache_keys_are_length_aware)
+{
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, NULL, NULL);
+
+    static int a;
+    static int b;
+
+    const char key[] = {'a', '\0', 'b'};
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, key, sizeof(key), &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, key, sizeof(key), 2) == &a);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 1, 3) == NULL);
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, key, 1, &b, 4));
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "a", 1, 5) == &b);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, key, sizeof(key), 6) == &a);
+
+    induct_cache_free(cache);
+}
+
+INDUCT_TEST_DEFINE(cache_replace_and_clear)
+{
+    int32_t destroyed = 0;
+    induct_cache_t* cache = induct_cache_new(inductTestReduct, 0, induct_test_cache_destroy, &destroyed);
+
+    static int a;
+    static int b;
+
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "k", 1, &a, 1));
+    INDUCT_TEST_ASSERT(induct_cache_put(cache, "k", 1, &b, 2));
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 1);
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 1);
+    INDUCT_TEST_ASSERT(induct_cache_get(cache, "k", 1, 3) == &b);
+
+    induct_cache_clear(cache);
+
+    INDUCT_TEST_ASSERT_EQ(destroyed, 2);
+    INDUCT_TEST_ASSERT_EQ(induct_cache_count(cache), 0);
+
+    induct_cache_free(cache);
+}
+
+#endif

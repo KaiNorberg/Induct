@@ -1,0 +1,124 @@
+// Switch component.
+//
+// Options:
+//   checked   Boolean value. Overrides the value read from field.
+//   field     State path (string or list) for the checked boolean. Provides checked and
+//             the default on-change.
+//   on-change Called with the state after the field write and the new checked value, and
+//             returns the next state when toggled. Handles the change alone when no field
+//             is set. Toggling is attached as on-activate; a raw
+//             on-click is only kept as a pointer fallback when no field or on-change is given.
+//   label     Label text drawn to the right of the track. Optional.
+//   size      "sm" | "md" | "lg", defaults to "md".
+//   disabled  Boolean, defaults to false. Drops handlers and interaction.
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def switch (lambda (theme state props)
+    (def tokens (helpers.switch-tokens theme))
+    (def id (get-in props "id"))
+    (def checked (helpers.bound-value state props "checked" false))
+    (def change (helpers.change-handler props))
+    (def raw-click (get-in props "on-click" none))
+    (def disabled (get-in props "disabled" false))
+    (def label (get-in props "label" none))
+    (def size-name (get-in props "size" "md"))
+    (def size (helpers.size-of theme "control-size" size-name))
+    (def dims (helpers.size-of theme "switch-size" size-name))
+    (def flags (helpers.flags state id))
+
+    (def track-bg (if disabled
+        theme.disabled-bg
+        (if checked
+            (cond
+                (flags.active tokens.on-active)
+                (flags.hovered tokens.on-hover)
+                (true tokens.on)
+            )
+            (cond
+                (flags.active tokens.track-active)
+                (flags.hovered tokens.track-hover)
+                (true tokens.track)
+            )
+        )
+    ))
+
+    (def track-border (cond
+        (disabled 0x00000000)
+        (flags.focused (if checked tokens.focus-on tokens.focus))
+        (true 0x00000000)
+    ))
+
+    (def thumb-color (cond
+        (disabled theme.text-disabled)
+        (checked tokens.thumb-on)
+        (true tokens.thumb)
+    ))
+
+    (def thumb (list
+        ("min-width" dims.thumb)
+        ("max-width" dims.thumb)
+        ("min-height" dims.thumb)
+        ("max-height" dims.thumb)
+        ("flex-shrink" 0)
+        ("border-radius" theme.radius-full)
+        ("background" thumb-color)
+        ("transition" theme.motion-fast)
+        ("transition-easing" "ease-out")
+    ))
+
+    (def track (list
+        ("min-width" dims.width)
+        ("max-width" dims.width)
+        ("min-height" dims.height)
+        ("max-height" dims.height)
+        ("flex-shrink" 0)
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("justify-content" (if checked "flex-end" "flex-start"))
+        ("padding" 2)
+        ("border-radius" theme.radius-full)
+        ("border-width" theme.stroke)
+        ("border-color" track-border)
+        ("background" track-bg)
+        ("transition" theme.motion-fast)
+        ("transition-easing" "ease-out")
+        ("children" (list thumb))
+    ))
+
+    (def label-widget (helpers.label-props theme props size disabled))
+
+    (def children (if (none? label)
+        (list track)
+        (list track label-widget)
+    ))
+
+    (def style (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("column-gap" size.gap)
+        ("cursor" (if disabled "not-allowed" "pointer"))
+        ("focusable" (not disabled))
+    ))
+
+    (def toggle (helpers.toggle-handler props change))
+
+    (def clean (helpers.strip-props props (list
+        "checked" "field" "on-change" "label" "size" "disabled" "on-click"
+    )))
+    (def merged (merge style clean))
+    (def with-handler (if (none? change)
+        (if (none? raw-click)
+            merged
+            (merge merged (list ("on-click" raw-click)))
+        )
+        (merge merged (list ("on-activate" toggle)))
+    ))
+    (def base (if disabled (helpers.disable with-handler) with-handler))
+
+    (merge base (list ("children" children)))
+))
+
+(list
+    ("switch" switch)
+)

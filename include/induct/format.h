@@ -1,5 +1,4 @@
-#ifndef INDUCT_FORMAT_H
-#define INDUCT_FORMAT_H 1
+#pragma once
 
 #include "rect.h"
 
@@ -249,5 +248,3 @@ void induct_format_layout(struct induct_renderer* renderer, struct induct_widget
     double viewportHeight, uint64_t now);
 
 /** @} */
-
-#endif

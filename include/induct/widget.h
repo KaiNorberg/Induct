@@ -1,5 +1,4 @@
-#ifndef INDUCT_WIDGET_H
-#define INDUCT_WIDGET_H 1
+#pragma once
 
 #include <induct/format.h>
 #include <induct/renderer.h>
@@ -208,7 +207,7 @@ typedef struct
     induct_pixel_t color;
     induct_pixel_t imageTint;
     induct_image_fit_t imageFit;
-    induct_cursor_shape_t cursor;
+    induct_cursor_t cursor;
     union {
         struct
         {
@@ -218,6 +217,7 @@ typedef struct
         double cursorHotspot[2];
     };
     double fontSize;
+    double fontWeight;
     bool focusable;
     double transition;
     induct_widget_easing_t transitionEasing;
@@ -231,6 +231,8 @@ typedef struct
 typedef struct induct_widget_handlers
 {
     reduct_handle_t onClick;
+    reduct_handle_t onActivate;
+    reduct_handle_t onSubmit;
     reduct_handle_t onPress;
     reduct_handle_t onRelease;
     reduct_handle_t onDrag;
@@ -240,6 +242,7 @@ typedef struct induct_widget_handlers
     reduct_handle_t onBlur;
     reduct_handle_t onKeyDown;
     reduct_handle_t onKeyUp;
+    reduct_handle_t onTextInput;
 } induct_widget_handlers_t;
 
 /**
@@ -505,6 +508,15 @@ void induct_widget_set_props(induct_widget_t* widget, induct_widget_props_t* pro
 void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out, uint64_t now);
 
 /**
+ * @brief Get the content box of a widget from its properties and layout rectangle.
+ *
+ * @param props The effective widget properties.
+ * @param layout The widget's layout rectangle.
+ * @return The content rectangle inside the border and padding, clipped to an empty rect when there is no space.
+ */
+induct_rect_t induct_widget_content_rect(const induct_widget_props_t* props, induct_rect_t layout);
+
+/**
  * @brief Apply an easing curve to a linear progress value.
  *
  * @see [https://www.w3.org/TR/css-easing-1](W3 CSS Easing 1)
@@ -545,5 +557,3 @@ uint64_t induct_widget_deadline(induct_widget_t* widget);
 induct_widget_t* induct_widget_hit_test(induct_widget_t* widget, double x, double y);
 
 /** @} */
-
-#endif

@@ -1,0 +1,18 @@
+// Text component.
+
+(def text (lambda (theme props)
+    (merge
+        (list
+            ("flex-direction" "row")
+            ("align-items" "center")
+            ("justify-content" "flex-start")
+            ("color" theme.text)
+            ("font-size" theme.text-md)
+        )
+        props
+    )
+))
+
+(list
+    ("text" text)
+)

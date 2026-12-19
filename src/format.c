@@ -158,8 +158,11 @@ static void induct_format_measure_content(induct_renderer_t* renderer, const ind
 
     if (widget->content != NULL)
     {
+        const char* font = widget->font != NULL ? widget->font->chars : NULL;
+        const size_t fontLength = widget->font != NULL ? widget->font->length : 0;
+
         induct_rect_t box;
-        induct_renderer_measure_text(renderer, widget->font != NULL ? widget->font->chars : NULL, props->fontSize,
+        induct_renderer_measure_text(renderer, font, fontLength, props->fontSize, props->fontWeight,
             widget->content->chars, widget->content->length, &box);
 
         *width = fmax(*width, INDUCT_RECT_WIDTH(box));
@@ -171,7 +174,8 @@ static void induct_format_measure_content(induct_renderer_t* renderer, const ind
         double imageWidth = 0.0;
         double imageHeight = 0.0;
 
-        if (induct_renderer_measure_image(renderer, widget->image->chars, now, &imageWidth, &imageHeight))
+        if (induct_renderer_measure_image(renderer, widget->image->chars, widget->image->length, now, &imageWidth,
+                &imageHeight))
         {
             *width = fmax(*width, imageWidth);
             *height = fmax(*height, imageHeight);
@@ -485,15 +489,14 @@ static void induct_format_layout_flex(induct_renderer_t* renderer, induct_widget
     /// @todo 'grid' is not implemented yet, and currently falls back to flex layout.
     induct_flex_axis_t axis = induct_format_axis(props.flexDirection);
 
-    double contentLeft = widget->layout.left + props.borderWidthLeft + props.paddingLeft;
-    double contentTop = widget->layout.top + props.borderWidthTop + props.paddingTop;
-    double contentRight = widget->layout.right - props.borderWidthRight - props.paddingRight;
-    double contentBottom = widget->layout.bottom - props.borderWidthBottom - props.paddingBottom;
+    const induct_rect_t content = induct_widget_content_rect(&props, widget->layout);
+    const double contentLeft = content.left;
+    const double contentTop = content.top;
+    const double contentRight = content.right;
+    const double contentBottom = content.bottom;
 
-    double innerMain =
-        REDUCT_CLAMP(axis.horizontal ? contentRight - contentLeft : contentBottom - contentTop, 0.0, DBL_MAX);
-    double innerCross =
-        REDUCT_CLAMP(axis.horizontal ? contentBottom - contentTop : contentRight - contentLeft, 0.0, DBL_MAX);
+    const double innerMain = axis.horizontal ? INDUCT_RECT_WIDTH(content) : INDUCT_RECT_HEIGHT(content);
+    const double innerCross = axis.horizontal ? INDUCT_RECT_HEIGHT(content) : INDUCT_RECT_WIDTH(content);
 
     double mainGap = axis.horizontal ? props.columnGap : props.rowGap;
 
@@ -826,12 +829,7 @@ static void induct_format_layout_flex(induct_renderer_t* renderer, induct_widget
             double marginCrossStart =
                 crossReverse ? contentCrossEnd - crossFlow - outerCross : contentCrossStart + crossFlow;
 
-            double mainSize = item->targetMain + item->mainBox;
-            double crossSize = item->usedCross + item->crossBox;
-            double oldMainSize = axis.horizontal ? item->widget->layout.right - item->widget->layout.left
-                                                 : item->widget->layout.bottom - item->widget->layout.top;
-            double oldCrossSize = axis.horizontal ? item->widget->layout.bottom - item->widget->layout.top
-                                                  : item->widget->layout.right - item->widget->layout.left;
+            const induct_rect_t oldLayout = item->widget->layout;
 
             if (axis.horizontal)
             {
@@ -848,8 +846,11 @@ static void induct_format_layout_flex(induct_renderer_t* renderer, induct_widget
                 item->widget->layout.right = item->widget->layout.left + item->usedCross + item->crossBox;
             }
 
+            const induct_rect_t newLayout = item->widget->layout;
+            const bool rectChanged = !INDUCT_RECT_EQUALS(oldLayout, newLayout);
+
             if ((item->widget->dirty & (INDUCT_DIRTY_PROPS | INDUCT_DIRTY_STRUCTURE | INDUCT_DIRTY_LAYOUT)) != 0 ||
-                oldMainSize != mainSize || oldCrossSize != crossSize)
+                rectChanged)
             {
                 induct_format_layout_flex(renderer, item->widget, now);
             }
@@ -858,7 +859,6 @@ static void induct_format_layout_flex(induct_renderer_t* renderer, induct_widget
         }
     }
 
-    // Record the extent of the content, relative to the origin of the content box, for scroll containers.
     double maxRight = 0.0;
     double maxBottom = 0.0;
     for (induct_widget_t* child = widget->children; child != NULL; child = child->sibling)
@@ -1205,6 +1205,37 @@ INDUCT_TEST_DEFINE(layout_display_none)
     INDUCT_TEST_ASSERT_RECT(first->layout, 0, 0, 50, 100);
     INDUCT_TEST_ASSERT_RECT(last->layout, 50, 0, 100, 100);
     INDUCT_TEST_ASSERT_RECT(hidden->layout, 0, 0, 0, 0);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(layout_reflow_on_move)
+{
+    induct_widget_props_t props = induct_test_props();
+    props.flexDirection = INDUCT_FLEX_DIRECTION_ROW;
+    props.justifyContent = INDUCT_JUSTIFY_CONTENT_CENTER;
+    induct_widget_t* root = induct_test_widget(inductTestReduct, NULL, props);
+
+    props = induct_test_props();
+    props.flexBasis = 50.0;
+    induct_widget_t* child = induct_test_widget(inductTestReduct, root, props);
+
+    props = induct_test_props();
+    props.flexDirection = INDUCT_FLEX_DIRECTION_ROW;
+    props.flexBasis = 40.0;
+    induct_widget_t* grandChild = induct_test_widget(inductTestReduct, child, props);
+
+    induct_format_layout(NULL, root, 200, 100, 0);
+    INDUCT_TEST_ASSERT_RECT(child->layout, 75, 0, 125, 100);
+    INDUCT_TEST_ASSERT_RECT(grandChild->layout, 75, 0, 115, 100);
+
+    root->dirty = INDUCT_DIRTY_NONE;
+    child->dirty = INDUCT_DIRTY_NONE;
+    grandChild->dirty = INDUCT_DIRTY_NONE;
+
+    induct_format_layout(NULL, root, 300, 100, 0);
+    INDUCT_TEST_ASSERT_RECT(child->layout, 125, 0, 175, 100);
+    INDUCT_TEST_ASSERT_RECT(grandChild->layout, 125, 0, 165, 100);
 
     induct_widget_free(root);
 }

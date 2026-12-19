@@ -171,35 +171,38 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-top", props.marginTop, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-right", props.marginRight, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "margin-bottom", props.marginBottom, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "margin", props.margin, FLOAT),
+        REDUCT_SCHEMA_FIELD_ARRAY_BROADCAST(induct_widget_raw_t, "margin", props.margin, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-left", props.paddingLeft, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-top", props.paddingTop, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-right", props.paddingRight, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "padding-bottom", props.paddingBottom, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "padding", props.padding, FLOAT),
+        REDUCT_SCHEMA_FIELD_ARRAY_BROADCAST(induct_widget_raw_t, "padding", props.padding, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-left", props.borderColorLeft, INT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-top", props.borderColorTop, INT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-right", props.borderColorRight, INT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-color-bottom", props.borderColorBottom, INT),
-        REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "border-color", props.borderColor, INT),
+        REDUCT_SCHEMA_FIELD_ARRAY_BROADCAST(induct_widget_raw_t, "border-color", props.borderColor, INT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-top-left", props.borderRadiusTopLeft, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-top-right", props.borderRadiusTopRight, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-bottom-right", props.borderRadiusBottomRight, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-radius-bottom-left", props.borderRadiusBottomLeft, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "border-radius", props.borderRadius, FLOAT),
+        REDUCT_SCHEMA_FIELD_ARRAY_BROADCAST(induct_widget_raw_t, "border-radius", props.borderRadius, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-left", props.borderWidthLeft, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-top", props.borderWidthTop, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-right", props.borderWidthRight, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "border-width-bottom", props.borderWidthBottom, FLOAT),
-        REDUCT_SCHEMA_FIELD_ARRAY(induct_widget_raw_t, "border-width", props.borderWidth, FLOAT),
+        REDUCT_SCHEMA_FIELD_ARRAY_BROADCAST(induct_widget_raw_t, "border-width", props.borderWidth, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "background", props.background.argb, UINT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "color", props.color.argb, UINT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "font-size", props.fontSize, FLOAT),
+        REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "font-weight", props.fontWeight, FLOAT),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "transition", props.transition, FLOAT),
         REDUCT_SCHEMA_FIELD_ENUM(induct_widget_raw_t, "transition-easing", props.transitionEasing,
             inductViewTransitionEasingEntries),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "focusable", props.focusable, BOOL),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-click", handlers.onClick, HANDLE),
+        REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-activate", handlers.onActivate, HANDLE),
+        REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-submit", handlers.onSubmit, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-press", handlers.onPress, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-release", handlers.onRelease, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-drag", handlers.onDrag, HANDLE),
@@ -209,6 +212,7 @@ static inline reduct_schema_id_t induct_view_register_schema(reduct_t* reduct)
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-blur", handlers.onBlur, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-key-down", handlers.onKeyDown, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-key-up", handlers.onKeyUp, HANDLE),
+        REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "on-text-input", handlers.onTextInput, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "paint", painter.function, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "paint-args", painter.args, HANDLE),
         REDUCT_SCHEMA_FIELD(induct_widget_raw_t, "children", children, LIST),
@@ -229,6 +233,8 @@ static inline void induct_view_validate_handlers(reduct_t* reduct, reduct_handle
     } while (0)
 
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onClick, "on-click");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onActivate, "on-activate");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onSubmit, "on-submit");
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onPress, "on-press");
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onRelease, "on-release");
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onDrag, "on-drag");
@@ -238,6 +244,7 @@ static inline void induct_view_validate_handlers(reduct_t* reduct, reduct_handle
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onBlur, "on-blur");
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onKeyDown, "on-key-down");
     INDUCT_VIEW_VALIDATE_HANDLER(handlers.onKeyUp, "on-key-up");
+    INDUCT_VIEW_VALIDATE_HANDLER(handlers.onTextInput, "on-text-input");
 
 #undef INDUCT_VIEW_VALIDATE_HANDLER
 }
@@ -252,6 +259,14 @@ static inline void induct_view_validate_painter(reduct_t* reduct, reduct_handle_
 
 #define INDUCT_VIEW_EASING_UNSET ((induct_widget_easing_t) - 1)
 
+static inline void induct_view_intern(reduct_t* reduct, reduct_string_t** value)
+{
+    if (*value != NULL)
+    {
+        *value = reduct_string_ensure_interned(reduct, *value);
+    }
+}
+
 static inline void induct_view_finalize(induct_widget_t* root, induct_widget_raw_t* raw)
 {
     assert(root != NULL);
@@ -259,27 +274,11 @@ static inline void induct_view_finalize(induct_widget_t* root, induct_widget_raw
 
     reduct_t* reduct = root->ctx->reduct;
 
-    if (raw->id != NULL)
-    {
-        raw->id = reduct_string_ensure_interned(reduct, raw->id);
-    }
-    if (raw->content != NULL)
-    {
-        raw->content = reduct_string_ensure_interned(reduct, raw->content);
-    }
-    if (raw->font != NULL)
-    {
-        raw->font = reduct_string_ensure_interned(reduct, raw->font);
-    }
-    if (raw->image != NULL)
-    {
-        raw->image = reduct_string_ensure_interned(reduct, raw->image);
-    }
-
-    if (raw->cursorImage != NULL)
-    {
-        raw->cursorImage = reduct_string_ensure_interned(reduct, raw->cursorImage);
-    }
+    induct_view_intern(reduct, &raw->id);
+    induct_view_intern(reduct, &raw->content);
+    induct_view_intern(reduct, &raw->font);
+    induct_view_intern(reduct, &raw->image);
+    induct_view_intern(reduct, &raw->cursorImage);
 
     if (raw->props.transitionEasing == INDUCT_VIEW_EASING_UNSET)
     {
@@ -450,8 +449,7 @@ void induct_view_input(reduct_t* reduct, induct_widget_t* root, const induct_win
 
 induct_cursor_t induct_view_cursor(induct_widget_t* root)
 {
-    induct_cursor_t cursor = {0};
-    cursor.shape = INDUCT_CURSOR_DEFAULT;
+    induct_cursor_t cursor = INDUCT_CURSOR_DEFAULT;
 
     if (root == NULL || root->ctx == NULL)
     {
@@ -466,11 +464,8 @@ induct_cursor_t induct_view_cursor(induct_widget_t* root)
             continue;
         }
 
-        cursor.image = hasImage ? widget->cursorImage->chars : NULL;
-        cursor.shape =
+        cursor =
             widget->animTarget.cursor == INDUCT_CURSOR_INHERIT ? INDUCT_CURSOR_DEFAULT : widget->animTarget.cursor;
-        cursor.hotspotX = widget->animTarget.cursorHotspotX;
-        cursor.hotspotY = widget->animTarget.cursorHotspotY;
         break;
     }
 
@@ -630,14 +625,16 @@ static reduct_handle_t induct_view_empty_payload(reduct_t* reduct)
 
 static reduct_handle_t induct_view_key_payload(reduct_t* reduct, const induct_window_event_t* event)
 {
-    reduct_handle_t text = REDUCT_HANDLE_NONE();
-    if (event->key.textLength > 0)
-    {
-        text = REDUCT_HANDLE_CREATE_STRING(reduct, event->key.text);
-    }
+    return REDUCT_HANDLE_CREATE_ALIST(reduct, 3, "ui-key", REDUCT_HANDLE_FROM_NUMBER((double)event->key.key), "ui-modifiers",
+        REDUCT_HANDLE_FROM_NUMBER((double)event->key.modifiers), "ui-text", REDUCT_HANDLE_NONE());
+}
 
-    return REDUCT_HANDLE_CREATE_ALIST(reduct, 3, "ui-key", REDUCT_HANDLE_FROM_NUMBER((double)event->key.key), "ui-text",
-        text, "ui-modifiers", REDUCT_HANDLE_FROM_NUMBER((double)event->key.modifiers));
+static reduct_handle_t induct_view_text_payload(reduct_t* reduct, const char* text, size_t length)
+{
+    reduct_string_t* string =
+        reduct_string_lookup(reduct, text, length, REDUCT_STRING_LOOKUP_QUOTED | REDUCT_STRING_LOOKUP_DECODED);
+    return REDUCT_HANDLE_CREATE_ALIST(reduct, 3, "ui-text", REDUCT_HANDLE_FROM_STRING(string), "ui-key",
+        REDUCT_HANDLE_NONE(), "ui-modifiers", REDUCT_HANDLE_FROM_NUMBER(0.0));
 }
 
 static void induct_view_collect_focusable(induct_widget_t* widget, induct_widget_t** out, size_t* count)
@@ -711,8 +708,8 @@ static bool induct_view_scroll(induct_widget_t* root, double x, double y, double
             continue;
         }
 
-        double viewport = INDUCT_RECT_HEIGHT(current->layout) - current->animTarget.borderWidthTop -
-            current->animTarget.borderWidthBottom - current->animTarget.paddingTop - current->animTarget.paddingBottom;
+        const induct_rect_t content = induct_widget_content_rect(&current->animTarget, current->layout);
+        double viewport = INDUCT_RECT_HEIGHT(content);
         double range = current->contentHeight - viewport;
         if (range <= 0.0)
         {
@@ -865,7 +862,11 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
                 if (event->button.button == 1 && ctx->active != NULL && induct_view_is_within(target, ctx->active))
                 {
                     reduct_handle_t click =
-                        induct_view_find_handler(ctx->active, offsetof(induct_widget_handlers_t, onClick));
+                        induct_view_find_handler(ctx->active, offsetof(induct_widget_handlers_t, onActivate));
+                    if (REDUCT_HANDLE_IS_NONE(click))
+                    {
+                        click = induct_view_find_handler(ctx->active, offsetof(induct_widget_handlers_t, onClick));
+                    }
                     if (!REDUCT_HANDLE_IS_NONE(click))
                     {
                         reduct_handle_t payload =
@@ -883,17 +884,6 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
         {
             if (ctx->focused == NULL)
             {
-                break;
-            }
-
-            size_t keyOffset = event->key.pressed ? offsetof(induct_widget_handlers_t, onKeyDown)
-                                                  : offsetof(induct_widget_handlers_t, onKeyUp);
-            reduct_handle_t keyHandler = induct_view_find_handler(ctx->focused, keyOffset);
-            if (!REDUCT_HANDLE_IS_NONE(keyHandler))
-            {
-                state = induct_view_dispatch_handler(reduct, root, keyHandler, state,
-                    induct_view_key_payload(reduct, event));
-                changed = true;
                 break;
             }
 
@@ -923,6 +913,83 @@ reduct_handle_t induct_view_dispatch(reduct_t* reduct, induct_widget_t* root, co
 
                     changed = true;
                 }
+                break;
+            }
+
+            size_t keyOffset = event->key.pressed ? offsetof(induct_widget_handlers_t, onKeyDown)
+                                                  : offsetof(induct_widget_handlers_t, onKeyUp);
+            reduct_handle_t keyHandler = induct_view_find_handler(ctx->focused, keyOffset);
+            if (!REDUCT_HANDLE_IS_NONE(keyHandler))
+            {
+                state = induct_view_dispatch_handler(reduct, root, keyHandler, state,
+                    induct_view_key_payload(reduct, event));
+                changed = true;
+                break;
+            }
+
+            bool hasKeyHandlers = !REDUCT_HANDLE_IS_NONE(induct_view_find_handler(ctx->focused,
+                                      offsetof(induct_widget_handlers_t, onKeyDown))) ||
+                !REDUCT_HANDLE_IS_NONE(
+                    induct_view_find_handler(ctx->focused, offsetof(induct_widget_handlers_t, onKeyUp)));
+            if (hasKeyHandlers)
+            {
+                break;
+            }
+
+            if (event->key.pressed)
+            {
+                if (event->key.key == INDUCT_KEY_ENTER)
+                {
+                    reduct_handle_t submit =
+                        induct_view_find_handler(ctx->focused, offsetof(induct_widget_handlers_t, onSubmit));
+                    if (!REDUCT_HANDLE_IS_NONE(submit))
+                    {
+                        state = induct_view_dispatch_handler(reduct, root, submit, state,
+                            induct_view_empty_payload(reduct));
+                        changed = true;
+                    }
+                    else
+                    {
+                        reduct_handle_t activate =
+                            induct_view_find_handler(ctx->focused, offsetof(induct_widget_handlers_t, onActivate));
+                        if (!REDUCT_HANDLE_IS_NONE(activate))
+                        {
+                            state = induct_view_dispatch_handler(reduct, root, activate, state,
+                                induct_view_empty_payload(reduct));
+                            changed = true;
+                        }
+                    }
+                }
+                break;
+            }
+
+            if (event->key.key == INDUCT_KEY_SPACE)
+            {
+                reduct_handle_t activate =
+                    induct_view_find_handler(ctx->focused, offsetof(induct_widget_handlers_t, onActivate));
+                if (!REDUCT_HANDLE_IS_NONE(activate))
+                {
+                    state =
+                        induct_view_dispatch_handler(reduct, root, activate, state, induct_view_empty_payload(reduct));
+                    changed = true;
+                }
+            }
+            break;
+        }
+        case INDUCT_WINDOW_EVENT_TEXT:
+        {
+            if (ctx->focused == NULL)
+            {
+                break;
+            }
+
+            reduct_handle_t handler =
+                induct_view_find_handler(ctx->focused, offsetof(induct_widget_handlers_t, onTextInput));
+            if (!REDUCT_HANDLE_IS_NONE(handler))
+            {
+                state = induct_view_dispatch_handler(reduct, root, handler, state,
+                    induct_view_text_payload(reduct, event->text.text, event->text.textLength));
+                changed = true;
             }
             break;
         }
@@ -1301,34 +1368,27 @@ INDUCT_TEST_DEFINE(view_resolves_cursor)
 
     reduct_string_t* path = reduct_string_ensure_interned(reduct,
         REDUCT_HANDLE_TO_STRING(REDUCT_HANDLE_CREATE_STRING(reduct, "assets/images/icons/cross.png")));
-    root->cursorImage = path;
-    reduct_string_retain(reduct, path);
+    induct_widget_set_cursor_image(root, path);
+    reduct_string_release(reduct, path);
 
     induct_window_input_t input = {.mouseX = 25.0, .mouseY = 25.0, .mouseInside = true};
     induct_view_input(reduct, root, &input);
 
-    // The deepest widget that sets a cursor wins, so the text cursor of the grandchild beats the image on the root.
     induct_cursor_t cursor = induct_view_cursor(root);
-    INDUCT_TEST_ASSERT_EQ(cursor.shape, INDUCT_CURSOR_TEXT);
-    INDUCT_TEST_ASSERT(cursor.image == NULL);
+    INDUCT_TEST_ASSERT_EQ(cursor, INDUCT_CURSOR_TEXT);
 
-    // Outside the grandchild, the child inherits the pointer of the root, along with its image.
     input.mouseX = 75.0;
     input.mouseY = 50.0;
     induct_view_input(reduct, root, &input);
 
     cursor = induct_view_cursor(root);
-    INDUCT_TEST_ASSERT_EQ(cursor.shape, INDUCT_CURSOR_POINTER);
-    INDUCT_TEST_ASSERT(cursor.image != NULL);
-    INDUCT_TEST_ASSERT(strcmp(cursor.image, "assets/images/icons/cross.png") == 0);
+    INDUCT_TEST_ASSERT_EQ(cursor, INDUCT_CURSOR_POINTER);
 
-    // Leaving the window falls back to the default cursor without an image.
     input.mouseInside = false;
     induct_view_input(reduct, root, &input);
 
     cursor = induct_view_cursor(root);
-    INDUCT_TEST_ASSERT_EQ(cursor.shape, INDUCT_CURSOR_DEFAULT);
-    INDUCT_TEST_ASSERT(cursor.image == NULL);
+    INDUCT_TEST_ASSERT_EQ(cursor, INDUCT_CURSOR_DEFAULT);
 
     induct_widget_free(root);
 }
@@ -1342,17 +1402,9 @@ INDUCT_TEST_DEFINE(view_dispatch_click)
     root->layout = INDUCT_RECT(0, 0, 200, 100);
     child->layout = INDUCT_RECT(0, 0, 50, 100);
 
-    induct_widget_handlers_t handlers = {0};
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
     handlers.onClick = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
-    handlers.onPress = REDUCT_HANDLE_NONE();
-    handlers.onRelease = REDUCT_HANDLE_NONE();
-    handlers.onDrag = REDUCT_HANDLE_NONE();
-    handlers.onEnter = REDUCT_HANDLE_NONE();
-    handlers.onLeave = REDUCT_HANDLE_NONE();
-    handlers.onFocus = REDUCT_HANDLE_NONE();
-    handlers.onBlur = REDUCT_HANDLE_NONE();
-    handlers.onKeyDown = REDUCT_HANDLE_NONE();
-    handlers.onKeyUp = REDUCT_HANDLE_NONE();
     induct_widget_set_handlers(child, &handlers);
 
     inductTestViewHandlerCalls = 0;
@@ -1396,17 +1448,12 @@ INDUCT_TEST_DEFINE(view_dispatch_hover_and_focus)
     child->layout = INDUCT_RECT(0, 0, 50, 100);
     child->animTarget.focusable = true;
 
-    induct_widget_handlers_t handlers = {0};
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
     handlers.onEnter = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
     handlers.onLeave = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
     handlers.onFocus = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
     handlers.onBlur = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
-    handlers.onClick = REDUCT_HANDLE_NONE();
-    handlers.onPress = REDUCT_HANDLE_NONE();
-    handlers.onRelease = REDUCT_HANDLE_NONE();
-    handlers.onDrag = REDUCT_HANDLE_NONE();
-    handlers.onKeyDown = REDUCT_HANDLE_NONE();
-    handlers.onKeyUp = REDUCT_HANDLE_NONE();
     induct_widget_set_handlers(child, &handlers);
 
     inductTestViewHandlerCalls = 0;
@@ -1452,15 +1499,9 @@ INDUCT_TEST_DEFINE(view_dispatch_key_and_tab)
     first->animTarget.focusable = true;
     second->animTarget.focusable = true;
 
-    induct_widget_handlers_t handlers = {0};
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
     handlers.onKeyDown = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
-    handlers.onKeyUp = REDUCT_HANDLE_NONE();
-    handlers.onClick = REDUCT_HANDLE_NONE();
-    handlers.onPress = REDUCT_HANDLE_NONE();
-    handlers.onRelease = REDUCT_HANDLE_NONE();
-    handlers.onDrag = REDUCT_HANDLE_NONE();
-    handlers.onEnter = REDUCT_HANDLE_NONE();
-    handlers.onLeave = REDUCT_HANDLE_NONE();
     handlers.onFocus = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
     handlers.onBlur = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
     induct_widget_set_handlers(first, &handlers);
@@ -1470,10 +1511,8 @@ INDUCT_TEST_DEFINE(view_dispatch_key_and_tab)
 
     induct_window_event_t key = {0};
     key.type = INDUCT_WINDOW_EVENT_KEY;
-    key.key.key = (induct_key_t)'a';
+    key.key.key = INDUCT_KEY_A;
     key.key.pressed = true;
-    key.key.text[0] = 'a';
-    key.key.textLength = 1;
     induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
     INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 0);
 
@@ -1492,6 +1531,151 @@ INDUCT_TEST_DEFINE(view_dispatch_key_and_tab)
     tab.key.modifiers = INDUCT_WINDOW_MODIFIER_SHIFT;
     induct_view_dispatch(reduct, root, &tab, 1, REDUCT_HANDLE_NONE(), 0);
     INDUCT_TEST_ASSERT(root->ctx->focused == first);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_key_activation)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    child->animTarget.focusable = true;
+
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
+    handlers.onClick = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onActivate = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    induct_widget_set_handlers(child, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+    root->ctx->focused = child;
+
+    induct_window_event_t key = {0};
+    key.type = INDUCT_WINDOW_EVENT_KEY;
+    key.key.key = INDUCT_KEY_SPACE;
+    key.key.pressed = true;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 0);
+
+    key.key.pressed = false;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
+
+    key.key.key = INDUCT_KEY_ENTER;
+    key.key.pressed = true;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 2);
+
+    key.key.pressed = false;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 2);
+
+    key.key.key = INDUCT_KEY_A;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 2);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_text_input)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    child->animTarget.focusable = true;
+
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
+    induct_widget_handlers_clear(&handlers);
+    handlers.onTextInput = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    induct_widget_set_handlers(child, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+
+    induct_window_event_t text = {0};
+    text.type = INDUCT_WINDOW_EVENT_TEXT;
+    strcpy(text.text.text, "A\xC3\xA9\xF0\x9F\x98\x80");
+    text.text.textLength = strlen(text.text.text);
+
+    induct_view_dispatch(reduct, root, &text, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 0);
+
+    root->ctx->focused = child;
+    induct_view_dispatch(reduct, root, &text, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_submit_and_activation)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    child->animTarget.focusable = true;
+
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
+    handlers.onActivate = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onSubmit = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    induct_widget_set_handlers(child, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+    root->ctx->focused = child;
+
+    induct_window_event_t key = {0};
+    key.type = INDUCT_WINDOW_EVENT_KEY;
+    key.key.key = INDUCT_KEY_SPACE;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
+
+    key.key.key = INDUCT_KEY_ENTER;
+    key.key.pressed = true;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 2);
+
+    key.key.pressed = false;
+    induct_view_dispatch(reduct, root, &key, 1, REDUCT_HANDLE_NONE(), 0);
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 2);
+
+    induct_widget_free(root);
+}
+
+INDUCT_TEST_DEFINE(view_dispatch_activation_precedence)
+{
+    reduct_t* reduct = inductTestReduct;
+
+    induct_widget_t* root = induct_widget_new(reduct, NULL);
+    induct_widget_t* child = induct_widget_new(reduct, root);
+    root->layout = INDUCT_RECT(0, 0, 200, 100);
+    child->layout = INDUCT_RECT(0, 0, 50, 100);
+
+    induct_widget_handlers_t handlers;
+    induct_widget_handlers_clear(&handlers);
+    handlers.onClick = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    handlers.onActivate = REDUCT_HANDLE_CREATE_NATIVE(reduct, induct_test_view_handler);
+    induct_widget_set_handlers(child, &handlers);
+
+    inductTestViewHandlerCalls = 0;
+
+    induct_window_event_t events[2] = {0};
+    events[0].type = INDUCT_WINDOW_EVENT_BUTTON;
+    events[0].button.x = 25.0;
+    events[0].button.y = 50.0;
+    events[0].button.pressed = true;
+    events[0].button.button = 1;
+    events[1].type = INDUCT_WINDOW_EVENT_BUTTON;
+    events[1].button.x = 25.0;
+    events[1].button.y = 50.0;
+    events[1].button.pressed = false;
+    events[1].button.button = 1;
+    induct_view_dispatch(reduct, root, events, 2, REDUCT_HANDLE_NONE(), 1000000000);
+
+    INDUCT_TEST_ASSERT_EQ(inductTestViewHandlerCalls, 1);
 
     induct_widget_free(root);
 }
@@ -1599,7 +1783,7 @@ INDUCT_TEST_DEFINE(view_call_font_and_image_props)
     inductTestViewModel = induct_test_view_alist(reduct, "font", REDUCT_HANDLE_CREATE_STRING(reduct, "/fonts/test.ttf"),
         "image", REDUCT_HANDLE_CREATE_STRING(reduct, "/images/test.png"), "image-fit",
         REDUCT_HANDLE_CREATE_STRING(reduct, "contain"), "image-tint", REDUCT_HANDLE_FROM_NUMBER((double)0x80FFFFFFu),
-        NULL);
+        "font-weight", REDUCT_HANDLE_FROM_NUMBER(650.0), NULL);
     REDUCT_HANDLE_RETAIN(reduct, inductTestViewModel);
 
     induct_widget_t* root = NULL;
@@ -1613,6 +1797,7 @@ INDUCT_TEST_DEFINE(view_call_font_and_image_props)
     INDUCT_TEST_ASSERT(reduct_string_is_equal(root->image, "/images/test.png", 16));
     INDUCT_TEST_ASSERT_EQ(root->animTarget.imageFit, INDUCT_IMAGE_FIT_CONTAIN);
     INDUCT_TEST_ASSERT_EQ(root->animTarget.imageTint.argb, 0x80FFFFFFu);
+    INDUCT_TEST_ASSERT_NEAR(root->animTarget.fontWeight, 650.0, 0.000001);
 
     // Clearing the properties releases the strings and restores the defaults.
     inductTestViewModel = induct_test_view_alist(reduct, NULL);
@@ -1624,6 +1809,7 @@ INDUCT_TEST_DEFINE(view_call_font_and_image_props)
     INDUCT_TEST_ASSERT(root->image == NULL);
     INDUCT_TEST_ASSERT(root->animTarget.imageFit == INDUCT_IMAGE_FIT_FILL);
     INDUCT_TEST_ASSERT_EQ(root->animTarget.imageTint.argb, 0xFFFFFFFFu);
+    INDUCT_TEST_ASSERT_NEAR(root->animTarget.fontWeight, 0.0, 0.000001);
 
     REDUCT_HANDLE_RELEASE(reduct, inductTestViewModel);
     induct_widget_free(root);

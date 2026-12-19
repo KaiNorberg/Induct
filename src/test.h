@@ -1,5 +1,4 @@
-#ifndef INDUCT_TEST_H
-#define INDUCT_TEST_H 1
+#pragma once
 
 #ifndef INDUCT_TESTING
 #error "This file is only meant to be used for testing"
@@ -195,5 +194,3 @@ void induct_test_texture_draw(induct_rect_t* dest, induct_rect_t* src, induct_te
 void induct_test_run(reduct_t* reduct);
 
 /** @} */
-
-#endif

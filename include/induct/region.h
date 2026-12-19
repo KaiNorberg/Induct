@@ -1,5 +1,4 @@
-#ifndef INDUCT_REGION_H
-#define INDUCT_REGION_H 1
+#pragma once
 
 #include "rect.h"
 
@@ -101,5 +100,3 @@ static inline void induct_region_subtract(induct_region_t* region, induct_rect_t
 }
 
 /** @} */
-
-#endif

@@ -29,12 +29,15 @@ if(ipo_supported)
 endif()
 
 set(INDUCT_SOURCES
+    src/renderers/software.c
+    src/decoders/png.c
     src/cache.c
     src/format.c
+    src/keys.c
     src/main.c
     src/paint.c
+    src/painters.c
     src/window.c
-    src/renderer_software.c
     src/renderer.c
     src/test.c
     src/widget.c

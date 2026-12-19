@@ -1,0 +1,290 @@
+(def icon-glyph (lambda (codepoints name)
+    (def codepoint (get-in codepoints name none))
+    (if (none? codepoint)
+        (throw! (format "icon-glyph: unknown icon '{}'" name))
+        (if (< codepoint 0x80)
+            (implode (list codepoint))
+            (if (< codepoint 0x800)
+                (implode (list
+                    (| 0xC0 (>> codepoint 6))
+                    (| 0x80 (& codepoint 0x3F))
+                ))
+                (if (< codepoint 0x10000)
+                    (implode (list
+                        (| 0xE0 (>> codepoint 12))
+                        (| 0x80 (& (>> codepoint 6) 0x3F))
+                        (| 0x80 (& codepoint 0x3F))
+                    ))
+                    (implode (list
+                        (| 0xF0 (>> codepoint 18))
+                        (| 0x80 (& (>> codepoint 12) 0x3F))
+                        (| 0x80 (& (>> codepoint 6) 0x3F))
+                        (| 0x80 (& codepoint 0x3F))
+                    ))
+                )
+            )
+        )
+    )
+))
+
+(def icon-props (lambda (theme name size)
+    (list
+        ("content" (icon-glyph theme.icon-codepoints name))
+        ("font" theme.icon-font)
+        ("font-size" size)
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("justify-content" "center")
+    )
+))
+
+(def field-writer (lambda (field)
+    (lambda (state value)
+        (assoc-in state field value)
+    )
+))
+
+(def bound-value (lambda (state props name default)
+    (def explicit (get-in props name none))
+    (def field (get-in props "field" none))
+    (def stored (if (none? field) none (get-in state field none)))
+    (cond
+        ((not (none? explicit)) explicit)
+        ((not (none? stored)) stored)
+        (true default)
+    )
+))
+
+(def change-handler (lambda (props)
+    (def explicit (get-in props "on-change" none))
+    (def field (get-in props "field" none))
+    (def writer (if (none? field) none (field-writer field)))
+    (if (none? writer)
+        (if (none? explicit) none explicit)
+        (if (none? explicit)
+            writer
+            (lambda (state value)
+                (explicit (writer state value) value)
+            )
+        )
+    )
+))
+
+(def emit-change (lambda (state handler value)
+    (if (none? handler)
+        state
+        (handler state value)
+    )
+))
+
+(def toggle-handler (lambda (props change)
+    (lambda (state)
+        (def current (bound-value state props "checked" false))
+        (emit-change state change (not current))
+    )
+))
+
+(def label-props (lambda (theme props size disabled)
+    (list
+        ("flex-direction" "row")
+        ("align-items" "center")
+        ("content" (get-in props "label" none))
+        ("color" (if disabled theme.text-disabled theme.text))
+        ("font-size" size.font)
+    )
+))
+
+(def property? (lambda (arg)
+    (and (list? arg)
+         (== (len arg) 2)
+         (string? (first arg)))
+))
+
+(def split-args (lambda (args)
+    (reduce args (list () ()) (lambda (acc arg)
+        (if (property? arg)
+            (list (append (first acc) arg) (nth acc 1))
+            (list (first acc) (append (nth acc 1) arg))
+        )
+    ))
+))
+
+(def widget (lambda (defaults args)
+    (def parts (split-args args))
+    (def props (first parts))
+    (def children (nth parts 1))
+    (def base (merge defaults props))
+    (if (and (== (len children) 0)
+             (not (none? (get-in base "children" none))))
+        base
+        (merge base (list ("children" children)))
+    )
+))
+
+(def strip-props (lambda (props names)
+    (reduce names props (lambda (acc name) (dissoc-in acc name)))
+))
+
+(def flags (lambda (state id)
+    (if (none? id)
+        (list
+            ("hovered" false)
+            ("active" false)
+            ("focused" false)
+        )
+        (list
+            ("hovered" (== state.ui-hover-id id))
+            ("active" (== state.ui-active-id id))
+            ("focused" (== state.ui-focus-id id))
+        )
+    )
+))
+
+(def handler-names (list
+    "on-click"
+    "on-activate"
+    "on-submit"
+    "on-press"
+    "on-release"
+    "on-drag"
+    "on-enter"
+    "on-leave"
+    "on-focus"
+    "on-blur"
+    "on-key-down"
+    "on-key-up"
+    "on-text-input"
+    "on-change"
+))
+
+(def strip-handlers (lambda (props)
+    (strip-props props handler-names)
+))
+
+(def disable (lambda (props)
+    (merge
+        (strip-handlers props)
+        (list
+            ("focusable" false)
+            ("cursor" "not-allowed")
+        )
+    )
+))
+
+(def size-of (lambda (theme group name)
+    (get-in theme (list group name) (get-in theme (list group "md")))
+))
+
+(def button-tokens (lambda (theme variant)
+    (cond
+        ((== variant "primary") (list
+            ("bg" theme.accent)
+            ("hover" theme.accent-hover)
+            ("active" theme.accent-active)
+            ("fg" theme.on-accent)
+            ("focus" theme.focus-ring-on)
+        ))
+        ((== variant "ghost") (list
+            ("bg" 0x00000000)
+            ("hover" theme.ghost-hover)
+            ("active" theme.ghost-active)
+            ("fg" theme.text)
+            ("focus" theme.focus-ring)
+        ))
+        ((== variant "danger") (list
+            ("bg" theme.danger)
+            ("hover" theme.danger-hover)
+            ("active" theme.danger-active)
+            ("fg" theme.on-danger)
+            ("focus" theme.focus-ring-on)
+        ))
+        (true (list
+            ("bg" theme.control)
+            ("hover" theme.control-hover)
+            ("active" theme.control-active)
+            ("fg" theme.text)
+            ("focus" theme.focus-ring)
+        ))
+    )
+))
+
+(def field-tokens (lambda (theme)
+    (list
+        ("bg" theme.surface)
+        ("border" theme.border)
+        ("border-hover" theme.border-strong)
+        ("fg" theme.text)
+        ("muted" theme.text-muted)
+    )
+))
+
+(def checkbox-tokens (lambda (theme)
+    (list
+        ("bg" theme.surface)
+        ("bg-hover" theme.surface-2)
+        ("bg-active" theme.surface-3)
+        ("border" theme.border)
+        ("border-hover" theme.border-strong)
+        ("checked" theme.accent)
+        ("checked-hover" theme.accent-hover)
+        ("checked-active" theme.accent-active)
+        ("check" theme.on-accent)
+        ("focus" theme.focus-ring)
+        ("focus-on" theme.focus-ring-on)
+    )
+))
+
+(def switch-tokens (lambda (theme)
+    (list
+        ("track" theme.surface-3)
+        ("track-hover" theme.border-strong)
+        ("track-active" theme.border-strong)
+        ("on" theme.accent)
+        ("on-hover" theme.accent-hover)
+        ("on-active" theme.accent-active)
+        ("thumb" theme.switch-thumb)
+        ("thumb-on" theme.switch-thumb-on)
+        ("focus" theme.focus-ring)
+        ("focus-on" theme.focus-ring-on)
+    )
+))
+
+(def window-tokens (lambda (theme)
+    (list
+        ("bg" theme.bg)
+        ("border" theme.border)
+        ("border-inactive" theme.surface-2)
+        ("fg" theme.text)
+        ("fg-inactive" theme.text-muted)
+        ("control-hover" theme.surface-2)
+        ("control-active" theme.surface-3)
+        ("close-hover" theme.danger)
+        ("close-active" theme.danger-active)
+        ("on-close" theme.on-danger)
+        ("focus" theme.focus-ring)
+    )
+))
+
+(list
+    ("widget" widget)
+    ("split-args" split-args)
+    ("icon-glyph" icon-glyph)
+    ("icon-props" icon-props)
+    ("bound-value" bound-value)
+    ("change-handler" change-handler)
+    ("emit-change" emit-change)
+    ("toggle-handler" toggle-handler)
+    ("label-props" label-props)
+
+    ("strip-props" strip-props)
+    ("flags" flags)
+    ("strip-handlers" strip-handlers)
+    ("disable" disable)
+    ("size-of" size-of)
+
+    ("button-tokens" button-tokens)
+    ("field-tokens" field-tokens)
+    ("checkbox-tokens" checkbox-tokens)
+    ("switch-tokens" switch-tokens)
+    ("window-tokens" window-tokens)
+)

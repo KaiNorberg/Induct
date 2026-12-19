@@ -1,5 +1,4 @@
-#ifndef INDUCT_RENDERER_H
-#define INDUCT_RENDERER_H 1
+#pragma once
 
 #include <induct/pixel.h>
 #include <induct/rect.h>
@@ -108,187 +107,6 @@ typedef struct
 } induct_box_t;
 
 /**
- * @brief Renderer instance structure.
- * @struct induct_renderer_t
- */
-typedef struct induct_renderer
-{
-    struct induct_renderer_backend* backend; ///< Associated backend.
-    reduct_t* reduct;                        ///< The Reduct context of the window, if any.
-    struct induct_cache* fonts;              ///< Owned map of font paths to opened faces.
-    struct induct_cache* images;             ///< Owned map of image paths to decoded textures.
-    struct FT_LibraryRec_* library;          ///< Owned FreeType library, `FT_Library` from FreeType.
-    char* defaultFont;                       ///< Owned path to the default font, or `NULL`.
-    uint32_t targetDepth;                    ///< The number of render targets currently pushed.
-    uint32_t clipDepth;                      ///< The number of clipping rectangles currently pushed.
-    uint32_t blendDepth;                     ///< The number of blend modes currently pushed.
-    uint32_t filterDepth;                    ///< The number of texture filters currently pushed.
-} induct_renderer_t;
-
-/**
- * @brief Renderer backend structure.
- * @struct induct_renderer_backend_t
- *
- * This structure defines the interface for a specific renderer backend.
- */
-typedef struct induct_renderer_backend
-{
-    const char* name; ///< Name of the renderer.
-    struct induct_renderer* (*create_instance)(induct_window_t* window, struct induct_renderer_backend* backend);
-    void (*destroy_instance)(struct induct_renderer* renderer);
-    induct_texture_t (*create_texture)(struct induct_renderer* renderer, uint32_t width, uint32_t height,
-        const induct_pixel_t* pixels);
-    void (*destroy_texture)(struct induct_renderer* renderer, induct_texture_t texture);
-    void (*update_texture)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t rect,
-        const induct_pixel_t* pixels);
-    /// @todo Add `read_texture()` function.
-    void (*push_target)(struct induct_renderer* renderer, induct_texture_t texture);
-    void (*pop_target)(struct induct_renderer* renderer);
-    void (*push_clip)(struct induct_renderer* renderer, induct_rect_t rect);
-    void (*pop_clip)(struct induct_renderer* renderer);
-    void (*push_blend_mode)(struct induct_renderer* renderer, induct_blend_mode_t mode);
-    void (*pop_blend_mode)(struct induct_renderer* renderer);
-    void (*push_filter)(struct induct_renderer* renderer, induct_filter_t filter);
-    void (*pop_filter)(struct induct_renderer* renderer);
-    void (*begin_frame)(struct induct_renderer* renderer);
-    void (*end_frame)(struct induct_renderer* renderer);
-    void (*blit_to_window)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t src,
-        induct_rect_t dest);
-    void (*draw_rect)(struct induct_renderer* renderer, induct_rect_t rect, induct_pixel_t color);
-    void (*draw_rect_border)(struct induct_renderer* renderer, induct_rect_t rect, double thickness,
-        induct_pixel_t color);
-    void (*draw_box)(struct induct_renderer* renderer, induct_rect_t rect, const induct_box_t* box);
-    void (*draw_line)(struct induct_renderer* renderer, double x1, double y1, double x2, double y2, double thickness,
-        induct_pixel_t color);
-    void (*draw_circle)(struct induct_renderer* renderer, double x, double y, double radius, induct_pixel_t color);
-    void (*draw_circle_border)(struct induct_renderer* renderer, double x, double y, double radius, double thickness,
-        induct_pixel_t color);
-    void (*draw_texture)(struct induct_renderer* renderer, induct_rect_t dest, induct_rect_t src,
-        induct_texture_t texture, induct_pixel_t tint);
-} induct_renderer_backend_t;
-
-/**
- * @brief Register a new renderer backend.
- *
- * @param backend The backend to register.
- */
-void induct_renderer_register(induct_renderer_backend_t* backend);
-
-/**
- * @brief Allocate and initialize a new renderer instance using a specific backend.
- *
- * @warning The renderer will not be collected by the garbage collector and must be manually freed.
- *
- * @param window The window associated with the renderer.
- * @param name The name of the backend to use.
- * @return Pointer to the created renderer.
- */
-induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name);
-
-/**
- * @brief Deallocate and deinitialize a renderer instance.
- *
- * @param renderer The renderer instance to free.
- */
-void induct_renderer_free(induct_renderer_t* renderer);
-
-/**
- * @brief Recursively render a widget tree assuming the root widget to be at the origin of the coordinate system.
- *
- * The tree is only redrawn when it has been marked as damaged since the previous call.
- *
- * @param renderer The renderer instance.
- * @param widget The root widget to draw.
- * @param now Current monotonic time in nanoseconds.
- * @return Whether the tree was damaged and has been redrawn. When false, the previous frame is still
- * valid and does not need to be presented to the window.
- */
-bool induct_renderer_draw_widget(induct_renderer_t* renderer, struct induct_widget* widget, uint64_t now);
-
-/**
- * @brief Metrics that apply to all glyphs of a specified size.
- * @struct induct_font_metrics_t
- */
-typedef struct
-{
-    double size;    ///< The size the metrics apply to, in pixels.
-    double ascent;  ///< Distance from the baseline to the top of the line, in pixels.
-    double descent; ///< Distance from the baseline to the bottom of the line, positive, in pixels.
-} induct_font_metrics_t;
-
-/**
- * @brief Set the font used by text that does not specify one.
- *
- * Fonts are opened on first use, so setting a path does not read the file.
- *
- * @param renderer The renderer instance.
- * @param path Path to the font file, or `NULL` to remove the default font.
- */
-void induct_renderer_set_default_font(induct_renderer_t* renderer, const char* path);
-
-/**
- * @brief Retrieve the metrics that apply to all glyphs of a specified size.
- *
- * The size is quantized to whole pixels. No glyphs are rasterized by this function.
- *
- * @param renderer The renderer instance.
- * @param font The font to use, or `NULL` for the default font of the renderer.
- * @param size The size of the glyphs the metrics apply to, in pixels.
- * @param out Output pointer for the retrieved metrics.
- * @return Whether the font was available.
- */
-bool induct_renderer_text_metrics(induct_renderer_t* renderer, const char* font, double size,
-    induct_font_metrics_t* out);
-
-/**
- * @brief Measure a string of text.
- *
- * Returns the layout box of the string, with its top-left corner at the origin, a width equal to the sum of the glyph
- * advances and a height of `ascent + descent`, where the baseline is located at `ascent` from the top. The box is empty
- * when the font is not available.
- *
- * @param renderer The renderer instance.
- * @param font The font to use, or `NULL` for the default font of the renderer.
- * @param size The size of the text in pixels.
- * @param string The string to measure.
- * @param length The length of the string.
- * @param out Output pointer for the measured layout box.
- */
-void induct_renderer_measure_text(induct_renderer_t* renderer, const char* font, double size, const char* string,
-    size_t length, induct_rect_t* out);
-
-/**
- * @brief Draw a string of text.
- *
- * The point (x, y) specifies the start of the pen, positioned on the baseline.
- *
- * @param renderer The renderer instance.
- * @param font The font to use, or `NULL` for the default font of the renderer.
- * @param size The size of the text in pixels.
- * @param x Horizontal coordinate of the pen start, on the baseline.
- * @param y Vertical coordinate of the pen start, on the baseline.
- * @param string The string to draw.
- * @param length The length of the string.
- * @param color The color to draw the text with.
- */
-void induct_renderer_draw_text(induct_renderer_t* renderer, const char* font, double size, double x, double y,
-    const char* string, size_t length, induct_pixel_t color);
-
-/**
- * @brief Decode a utf8 string to a unicode codepoint.
- *
- * A single codepoint may span a variable number of bytes, hence it is important to advance by the number of bytes
- * actually consumed while parsing a utf8 string.
- *
- * @see [https://man7.org/linux/man-pages/man7/utf-8.7.html](utf-8(7)) for more information.
- *
- * @param string The current location in the utf8 string.
- * @param outLength Output pointer for the amount of bytes consumed.
- * @return The codepoint.
- */
-uint32_t induct_renderer_decode_utf8(const char* string, uint32_t* outLength);
-
-/**
  * @brief Decoded image data.
  * @struct induct_image_data_t
  */
@@ -309,16 +127,87 @@ typedef struct
  * @param out Output pointer for the decoded image.
  * @return `true` if the data was decoded, `false` otherwise.
  */
-typedef bool (*induct_image_decoder_t)(const uint8_t* data, size_t length, induct_image_data_t* out);
+typedef bool (*induct_decoder_t)(const uint8_t* data, size_t length, induct_image_data_t* out);
 
 /**
- * @brief Load and decode an image file without a renderer.
- *
- * @param path Path to the image file.
- * @param out Output pointer for the decoded image.
- * @return Whether the image was available and decoded.
+ * @brief Renderer instance structure.
+ * @struct induct_renderer_t
  */
-bool induct_image_load(const char* path, induct_image_data_t* out);
+typedef struct induct_renderer
+{
+    struct induct_renderer_backend* backend; ///< Associated backend.
+    reduct_t* reduct;                        ///< The Reduct context of the window, if any.
+    struct induct_cache* fonts;              ///< Owned map of font paths to opened faces.
+    struct induct_cache* images;             ///< Owned map of image paths to decoded textures.
+    struct FT_LibraryRec_* library;          ///< Owned FreeType library, `FT_Library` from FreeType.
+    char* defaultFont;                       ///< Owned path to the default font, or `NULL`.
+    double defaultFontWeight;                ///< Default weight for text without its own, 100 to 900.
+    uint32_t targetDepth;                    ///< The number of render targets currently pushed.
+    uint32_t clipDepth;                      ///< The number of clipping rectangles currently pushed.
+    uint32_t blendDepth;                     ///< The number of blend modes currently pushed.
+    uint32_t filterDepth;                    ///< The number of texture filters currently pushed.
+} induct_renderer_t;
+
+/**
+ * @brief Metrics that apply to all glyphs of a specified size.
+ * @struct induct_font_metrics_t
+ */
+typedef struct
+{
+    double size;    ///< The size the metrics apply to, in pixels.
+    double ascent;  ///< Distance from the baseline to the top of the line, in pixels.
+    double descent; ///< Distance from the baseline to the bottom of the line, positive, in pixels.
+} induct_font_metrics_t;
+
+/**
+ * @brief Renderer backend structure.
+ * @struct induct_renderer_backend_t
+ *
+ * This structure defines the interface for a specific renderer backend.
+ */
+typedef struct induct_renderer_backend
+{
+    const char* name; ///< Name of the renderer.
+    struct induct_renderer* (*create_instance)(induct_window_t* window, struct induct_renderer_backend* backend);
+    void (*destroy_instance)(struct induct_renderer* renderer);
+    induct_texture_t (*create_texture)(struct induct_renderer* renderer, uint32_t width, uint32_t height,
+        const induct_pixel_t* pixels);
+    void (*destroy_texture)(struct induct_renderer* renderer, induct_texture_t texture);
+    void (*update_texture)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t rect,
+        const induct_pixel_t* pixels);
+    void (*read_texture)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t rect,
+        induct_pixel_t* pixels);
+    void (*push_target)(struct induct_renderer* renderer, induct_texture_t texture);
+    void (*pop_target)(struct induct_renderer* renderer);
+    void (*push_clip)(struct induct_renderer* renderer, induct_rect_t rect);
+    void (*pop_clip)(struct induct_renderer* renderer);
+    void (*push_blend_mode)(struct induct_renderer* renderer, induct_blend_mode_t mode);
+    void (*pop_blend_mode)(struct induct_renderer* renderer);
+    void (*push_filter)(struct induct_renderer* renderer, induct_filter_t filter);
+    void (*pop_filter)(struct induct_renderer* renderer);
+    void (*begin_frame)(struct induct_renderer* renderer);
+    void (*end_frame)(struct induct_renderer* renderer);
+    void (*blit_to_window)(struct induct_renderer* renderer, induct_texture_t texture, induct_rect_t src,
+        induct_rect_t dest);
+    void (*draw_rect)(struct induct_renderer* renderer, induct_rect_t rect, induct_pixel_t color);
+    void (*draw_rect_border)(struct induct_renderer* renderer, induct_rect_t rect, double thickness,
+        induct_pixel_t color);
+    void (*draw_box)(struct induct_renderer* renderer, induct_rect_t rect, const induct_box_t* box);
+    void (*draw_line)(struct induct_renderer* renderer, double x1, double y1, double x2, double y2, double thickness,
+        induct_pixel_t color);
+    void (*draw_circle)(struct induct_renderer* renderer, double x, double y, double radius, induct_pixel_t color);
+    void (*draw_arc)(struct induct_renderer* renderer, double x, double y, double radius, double startAngle,
+        double sweepAngle, double thickness, induct_pixel_t color);
+    void (*draw_texture)(struct induct_renderer* renderer, induct_rect_t dest, induct_rect_t src,
+        induct_texture_t texture, induct_pixel_t tint);
+} induct_renderer_backend_t;
+
+/**
+ * @brief Register a new renderer backend.
+ *
+ * @param backend The backend to register.
+ */
+void induct_renderer_register(induct_renderer_backend_t* backend);
 
 /**
  * @brief Register an image decoder.
@@ -329,20 +218,96 @@ bool induct_image_load(const char* path, induct_image_data_t* out);
  * @param name The name of the format, used in diagnostics.
  * @param decoder The decoder.
  */
-void induct_image_decoder_register(const char* name, induct_image_decoder_t decoder);
+void induct_renderer_decoder_register(const char* name, induct_decoder_t decoder);
+
+/**
+ * @brief Allocate and initialize a new renderer instance using a specific backend.
+ *
+ * @warning The renderer will not be collected by the garbage collector and must be manually freed.
+ *
+ * @param window The window associated with the renderer.
+ * @param name The name of the backend to use.
+ * @return Pointer to the created renderer.
+ */
+induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name);
+
+/**
+ * @brief Deallocate and deinitialize a renderer instance.
+ *
+ * @param renderer The renderer instance to free.
+ */
+void induct_renderer_free(induct_renderer_t* renderer);
+
+/**
+ * @brief Set the font used by text that does not specify one.
+ *
+ * Fonts are opened on first use, so setting a path does not read the file.
+ *
+ * @param renderer The renderer instance.
+ * @param path Path to the font file, or `NULL` to remove the default font.
+ */
+void induct_renderer_set_default_font(induct_renderer_t* renderer, const char* path);
+
+/**
+ * @brief Set the weight used by text that does not specify one.
+ *
+ * Variable fonts apply the weight along their weight axis; static fonts ignore it. A weight of 0 resets the default
+ * to 400.
+ *
+ * @param renderer The renderer instance.
+ * @param weight The default font weight, from 100 to 900.
+ */
+void induct_renderer_set_default_font_weight(induct_renderer_t* renderer, double weight);
+
+/**
+ * @brief Retrieve the metrics that apply to all glyphs of a specified size.
+ *
+ * The size is quantized to whole pixels. No glyphs are rasterized by this function. Variable fonts apply the weight
+ * along their weight axis; static fonts ignore it.
+ *
+ * @param renderer The renderer instance.
+ * @param font Font path bytes to use, or `NULL` for the default font of the renderer.
+ * @param fontLength Length of `font` in bytes.
+ * @param size The size of the glyphs the metrics apply to, in pixels.
+ * @param weight The font weight from 100 to 900, or 0 for the default font weight.
+ * @param out Output pointer for the retrieved metrics.
+ * @return Whether the font was available.
+ */
+bool induct_renderer_text_metrics(induct_renderer_t* renderer, const char* font, size_t fontLength, double size,
+    double weight, induct_font_metrics_t* out);
+
+/**
+ * @brief Measure a string of text.
+ *
+ * Returns the layout box of the string, with its top-left corner at the origin, a width equal to the sum of the glyph
+ * advances and a height of `ascent + descent`, where the baseline is located at `ascent` from the top. The box is empty
+ * when the font is not available.
+ *
+ * @param renderer The renderer instance.
+ * @param font Font path bytes to use, or `NULL` for the default font of the renderer.
+ * @param fontLength Length of `font` in bytes.
+ * @param size The size of the text in pixels.
+ * @param weight The font weight from 100 to 900, or 0 for the default font weight.
+ * @param string The UTF-8 byte range to measure.
+ * @param stringLength Length of `string` in bytes.
+ * @param out Output pointer for the measured layout box.
+ */
+void induct_renderer_measure_text(induct_renderer_t* renderer, const char* font, size_t fontLength, double size,
+    double weight, const char* string, size_t stringLength, induct_rect_t* out);
 
 /**
  * @brief Measure an image.
  *
  * @param renderer The renderer instance.
- * @param path Path to the image file.
+ * @param path Path bytes to the image file.
+ * @param pathLength Length of `path` in bytes.
  * @param now Current monotonic time in nanoseconds, used to decide when to check the file for modifications.
  * @param width Output pointer for the width of the image in pixels.
  * @param height Output pointer for the height of the image in pixels.
  * @return Whether the image was available and decoded.
  */
-bool induct_renderer_measure_image(induct_renderer_t* renderer, const char* path, uint64_t now, double* width,
-    double* height);
+bool induct_renderer_measure_image(induct_renderer_t* renderer, const char* path, size_t pathLength, uint64_t now,
+    double* width, double* height);
 
 /**
  * @brief Draw an image into a rectangle according to a fit rule.
@@ -352,14 +317,47 @@ bool induct_renderer_measure_image(induct_renderer_t* renderer, const char* path
  * image is clipped to the destination rectangle.
  *
  * @param renderer The renderer instance.
- * @param path Path to the image file.
+ * @param path Path bytes to the image file.
+ * @param pathLength Length of `path` in bytes.
  * @param dest The destination rectangle.
  * @param fit How the image is fitted into the destination.
  * @param tint The color to tint the image with.
  * @param now Current monotonic time in nanoseconds.
  */
-void induct_renderer_draw_image(induct_renderer_t* renderer, const char* path, induct_rect_t dest,
+void induct_renderer_draw_image(induct_renderer_t* renderer, const char* path, size_t pathLength, induct_rect_t dest,
     induct_image_fit_t fit, induct_pixel_t tint, uint64_t now);
+
+/**
+ * @brief Draw a string of text.
+ *
+ * The point (x, y) specifies the start of the pen, positioned on the baseline.
+ *
+ * @param renderer The renderer instance.
+ * @param font Font path bytes to use, or `NULL` for the default font of the renderer.
+ * @param fontLength Length of `font` in bytes.
+ * @param size The size of the text in pixels.
+ * @param weight The font weight from 100 to 900, or 0 for the default font weight.
+ * @param x Horizontal coordinate of the pen start, on the baseline.
+ * @param y Vertical coordinate of the pen start, on the baseline.
+ * @param string The UTF-8 byte range to draw.
+ * @param stringLength Length of `string` in bytes.
+ * @param color The color to draw the text with.
+ */
+void induct_renderer_draw_text(induct_renderer_t* renderer, const char* font, size_t fontLength, double size,
+    double weight, double x, double y, const char* string, size_t stringLength, induct_pixel_t color);
+
+/**
+ * @brief Recursively render a widget tree assuming the root widget to be at the origin of the coordinate system.
+ *
+ * The tree is only redrawn when it has been marked as damaged since the previous call.
+ *
+ * @param renderer The renderer instance.
+ * @param widget The root widget to draw.
+ * @param now Current monotonic time in nanoseconds.
+ * @return Whether the tree was damaged and has been redrawn. When false, the previous frame is still
+ * valid and does not need to be presented to the window.
+ */
+bool induct_renderer_draw_widget(induct_renderer_t* renderer, struct induct_widget* widget, uint64_t now);
 
 /**
  * @brief Create a texture from raw pixel data.
@@ -408,6 +406,23 @@ static inline void induct_renderer_update_texture(induct_renderer_t* renderer, i
     induct_rect_t rect, const induct_pixel_t* pixels)
 {
     renderer->backend->update_texture(renderer, texture, rect, pixels);
+}
+
+/**
+ * @brief Read a region of a texture into pixel data.
+ *
+ * The rectangle must be fully within the bounds of the texture. The output is tightly packed, row-major, with a width
+ * of `INDUCT_RECT_WIDTH(rect)` pixels and a height of `INDUCT_RECT_HEIGHT(rect)` rows.
+ *
+ * @param renderer The renderer instance.
+ * @param texture The ID of the texture to read.
+ * @param rect The rectangle within the texture to read.
+ * @param pixels Output buffer receiving the pixels.
+ */
+static inline void induct_renderer_read_texture(induct_renderer_t* renderer, induct_texture_t texture,
+    induct_rect_t rect, induct_pixel_t* pixels)
+{
+    renderer->backend->read_texture(renderer, texture, rect, pixels);
 }
 
 /**
@@ -617,19 +632,24 @@ static inline void induct_renderer_draw_circle(induct_renderer_t* renderer, doub
 }
 
 /**
- * @brief Draw a circle border.
+ * @brief Draw a circular arc with rounded ends.
+ *
+ * Angles are in radians and increase clockwise on screen because the y-axis points downward. A sweep of
+ * `2 * M_PI` draws a full ring.
  *
  * @param renderer The renderer instance.
  * @param x The x-coordinate of the center.
  * @param y The y-coordinate of the center.
- * @param radius The radius of the circle.
- * @param thickness The thickness of the border.
+ * @param radius The radius of the arc's centerline.
+ * @param startAngle The angle at which the arc begins.
+ * @param sweepAngle The angle covered by the arc.
+ * @param thickness The full thickness of the stroke.
  * @param color The color to draw with.
  */
-static inline void induct_renderer_draw_circle_border(induct_renderer_t* renderer, double x, double y, double radius,
-    double thickness, induct_pixel_t color)
+static inline void induct_renderer_draw_arc(induct_renderer_t* renderer, double x, double y, double radius,
+    double startAngle, double sweepAngle, double thickness, induct_pixel_t color)
 {
-    renderer->backend->draw_circle_border(renderer, x, y, radius, thickness, color);
+    renderer->backend->draw_arc(renderer, x, y, radius, startAngle, sweepAngle, thickness, color);
 }
 
 /**
@@ -653,5 +673,3 @@ static inline void induct_renderer_draw_texture(induct_renderer_t* renderer, ind
 }
 
 /** @} */
-
-#endif

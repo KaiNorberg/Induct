@@ -1,0 +1,52 @@
+// Layout primitives.
+//
+// These take flat property arguments and child widgets, for example:
+//
+//     (ui.row ("column-gap" 8) (ui.text (("content" "Left"))) (ui.text (("content" "Right"))))
+
+(def helpers (import "induct/helpers.rdt"))
+
+(def row (lambda (*args)
+    (helpers.widget
+        (list ("flex-direction" "row"))
+        args
+    )
+))
+
+(def column (lambda (*args)
+    (helpers.widget
+        (list ("flex-direction" "column"))
+        args
+    )
+))
+
+(def box (lambda (*args)
+    (helpers.widget () args)
+))
+
+(def spacer (lambda (*args)
+    (helpers.widget
+        (list ("flex-grow" 1))
+        args
+    )
+))
+
+(def scroll (lambda (*args)
+    (helpers.widget
+        (list
+            ("flex-direction" "column")
+            ("overflow" "hidden")
+            ("flex-grow" 1)
+            ("flex-shrink" 1)
+        )
+        args
+    )
+))
+
+(list
+    ("row" row)
+    ("column" column)
+    ("box" box)
+    ("spacer" spacer)
+    ("scroll" scroll)
+)

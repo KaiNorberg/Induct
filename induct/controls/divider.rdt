@@ -1,0 +1,18 @@
+// Divider component.
+
+(def divider (lambda (theme props)
+    (merge
+        (list
+            ("align-self" "stretch")
+            ("min-height" 1)
+            ("max-height" 1)
+            ("flex-shrink" 0)
+            ("background" theme.border)
+        )
+        props
+    )
+))
+
+(list
+    ("divider" divider)
+)

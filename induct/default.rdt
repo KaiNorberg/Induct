@@ -1,0 +1,6 @@
+// Default theme-bound interface list.
+
+(def induct (import "induct/induct.rdt"))
+(def theme (import "induct/themes/default.rdt"))
+
+(induct theme)

@@ -150,6 +150,7 @@ static const induct_widget_field_t fields[] = {
     INDUCT_WIDGET_FIELD(borderWidthBottom, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(background, INDUCT_WIDGET_FIELD_PIXEL, false),
     INDUCT_WIDGET_FIELD(fontSize, INDUCT_WIDGET_FIELD_DOUBLE, true),
+    INDUCT_WIDGET_FIELD(fontWeight, INDUCT_WIDGET_FIELD_DOUBLE, true),
     INDUCT_WIDGET_FIELD(color, INDUCT_WIDGET_FIELD_PIXEL, false),
     INDUCT_WIDGET_FIELD(imageTint, INDUCT_WIDGET_FIELD_PIXEL, false),
     INDUCT_WIDGET_FIELD(imageFit, INDUCT_WIDGET_FIELD_DISCRETE, false),
@@ -454,6 +455,18 @@ void induct_widget_get_props(induct_widget_t* widget, induct_widget_props_t* out
     }
 }
 
+induct_rect_t induct_widget_content_rect(const induct_widget_props_t* props, induct_rect_t layout)
+{
+    assert(props != NULL);
+
+    const double left = layout.left + props->borderWidthLeft + props->paddingLeft;
+    const double top = layout.top + props->borderWidthTop + props->paddingTop;
+    const double right = layout.right - props->borderWidthRight - props->paddingRight;
+    const double bottom = layout.bottom - props->borderWidthBottom - props->paddingBottom;
+
+    return INDUCT_RECT(left, top, right > left ? right - left : 0.0, bottom > top ? bottom - top : 0.0);
+}
+
 void induct_widget_painter_clear(induct_widget_painter_t* painter)
 {
     assert(painter != NULL);
@@ -601,6 +614,7 @@ void induct_widget_props_init(induct_widget_props_t* props)
     props->color = INDUCT_PIXEL_WHITE;
     props->imageTint = INDUCT_PIXEL_WHITE;
     props->fontSize = 16.0;
+    props->fontWeight = 0.0;
     props->alignContent = INDUCT_ALIGN_CONTENT_INITIAL;
     props->alignItems = INDUCT_ALIGN_ITEMS_INITIAL;
     props->flexBasis = INDUCT_FLEX_BASIS_INITIAL;
@@ -728,23 +742,15 @@ induct_widget_t* induct_widget_hit_test(induct_widget_t* widget, double x, doubl
         return NULL;
     }
 
-    if (x < widget->layout.left || x >= widget->layout.right || y < widget->layout.top || y >= widget->layout.bottom)
+    if (!INDUCT_RECT_CONTAINS(widget->layout, x, y))
     {
         return NULL;
     }
 
     if (widget->animTarget.overflow == INDUCT_OVERFLOW_HIDDEN)
     {
-        const double contentLeft =
-            widget->layout.left + widget->animTarget.borderWidthLeft + widget->animTarget.paddingLeft;
-        const double contentTop =
-            widget->layout.top + widget->animTarget.borderWidthTop + widget->animTarget.paddingTop;
-        const double contentRight =
-            widget->layout.right - widget->animTarget.borderWidthRight - widget->animTarget.paddingRight;
-        const double contentBottom =
-            widget->layout.bottom - widget->animTarget.borderWidthBottom - widget->animTarget.paddingBottom;
-
-        if (x < contentLeft || x >= contentRight || y < contentTop || y >= contentBottom)
+        const induct_rect_t content = induct_widget_content_rect(&widget->animTarget, widget->layout);
+        if (!INDUCT_RECT_CONTAINS(content, x, y))
         {
             return widget;
         }

@@ -5,8 +5,7 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
-
-#include <png.h>
+#include FT_MULTIPLE_MASTERS_H
 
 #include <reduct/error.h>
 #include <reduct/eval.h>
@@ -21,6 +20,7 @@
 #include <sys/types.h>
 
 #include "cache.h"
+#include <induct/utf8.h>
 
 #define INDUCT_FONT_INITIAL_ATLAS 512
 #define INDUCT_FONT_MAX_ATLAS 2048
@@ -75,6 +75,385 @@ typedef struct induct_font
     uint32_t sizeCount;
     uint32_t sizeCapacity;
 } induct_font_t;
+
+typedef struct
+{
+    induct_texture_t texture;
+    double width;
+    double height;
+    uint64_t modified;
+    uint64_t checked;
+} induct_image_entry_t;
+
+typedef struct
+{
+    const char* name;
+    induct_decoder_t decode;
+} induct_image_decoder_entry_t;
+
+static induct_image_decoder_entry_t decoders[INDUCT_IMAGE_MAX_DECODER];
+static uint32_t decoderCount = 0;
+
+static induct_renderer_backend_t backends[INDUCT_RENDERER_MAX_BACKEND];
+static uint32_t backendCount = 0;
+
+static bool induct_image_read(const char* path, reduct_t* reduct, uint8_t** outData, size_t* outLength);
+static bool induct_image_decode(const char* path, const uint8_t* data, size_t length, induct_image_data_t* out);
+
+static char* induct_path_terminate(reduct_t* reduct, const char* path, size_t pathLength)
+{
+    char* result = malloc(pathLength + 1);
+    if (result == NULL)
+    {
+        if (reduct != NULL)
+        {
+            REDUCT_ERROR_THROW(reduct, "out of memory");
+        }
+        abort();
+    }
+
+    if (pathLength > 0)
+    {
+        memcpy(result, path, pathLength);
+    }
+    result[pathLength] = '\0';
+    return result;
+}
+
+static void induct_font_release(void* user, const char* key, void* value)
+{
+    (void)key;
+
+    induct_renderer_t* renderer = user;
+    induct_font_t* font = value;
+
+    for (uint32_t i = 0; i < font->sizeCount; i++)
+    {
+        if (font->sizes[i].atlas != INDUCT_TEXTURE_INVALID)
+        {
+            induct_renderer_destroy_texture(renderer, font->sizes[i].atlas);
+        }
+        free(font->sizes[i].glyphs);
+    }
+    free(font->sizes);
+
+    if (font->face != NULL)
+    {
+        FT_Done_Face(font->face);
+    }
+
+    free(font);
+}
+
+static void induct_image_release(void* user, const char* key, void* value)
+{
+    (void)key;
+
+    induct_renderer_t* renderer = user;
+    induct_image_entry_t* entry = value;
+
+    if (entry->texture != INDUCT_TEXTURE_INVALID)
+    {
+        induct_renderer_destroy_texture(renderer, entry->texture);
+    }
+
+    free(entry);
+}
+
+static bool induct_image_modified(const char* path, uint64_t* modified)
+{
+#if defined(_MSC_VER)
+    struct _stat info;
+    if (_stat(path, &info) != 0)
+    {
+        return false;
+    }
+#else
+    struct stat info;
+    if (stat(path, &info) != 0)
+    {
+        return false;
+    }
+#endif
+
+    *modified = (uint64_t)info.st_mtime;
+    return true;
+}
+
+static bool induct_image_read(const char* path, reduct_t* reduct, uint8_t** outData, size_t* outLength)
+{
+    *outData = NULL;
+    *outLength = 0;
+
+    FILE* file = fopen(path, "rb");
+    if (file == NULL)
+    {
+        fprintf(stderr, "induct: image: failed to open '%s'\n", path);
+        return false;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0)
+    {
+        fclose(file);
+        fprintf(stderr, "induct: image: failed to read '%s'\n", path);
+        return false;
+    }
+
+    const long size = ftell(file);
+    if (size <= 0)
+    {
+        fclose(file);
+        fprintf(stderr, "induct: image: '%s' is empty\n", path);
+        return false;
+    }
+
+    rewind(file);
+
+    uint8_t* data = malloc((size_t)size);
+    if (data == NULL)
+    {
+        fclose(file);
+
+        if (reduct != NULL)
+        {
+            REDUCT_ERROR_THROW(reduct, "out of memory");
+        }
+
+        abort();
+    }
+
+    if (fread(data, 1, (size_t)size, file) != (size_t)size)
+    {
+        fclose(file);
+        free(data);
+        fprintf(stderr, "induct: image: failed to read '%s'\n", path);
+        return false;
+    }
+
+    fclose(file);
+
+    *outData = data;
+    *outLength = (size_t)size;
+
+    return true;
+}
+
+static bool induct_image_decode(const char* path, const uint8_t* data, size_t length, induct_image_data_t* out)
+{
+    *out = (induct_image_data_t){0};
+
+    for (uint32_t i = 0; i < decoderCount; i++)
+    {
+        if (decoders[i].decode(data, length, out))
+        {
+            if (out->pixels == NULL || out->width == 0 || out->height == 0)
+            {
+                free(out->pixels);
+                *out = (induct_image_data_t){0};
+                fprintf(stderr, "induct: image: decoder returned an empty image for '%s'\n", path);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    fprintf(stderr, "induct: image: no decoder recognized '%s'\n", path);
+    return false;
+}
+
+static bool induct_image_entry_load(induct_renderer_t* renderer, induct_image_entry_t* entry, const char* path)
+{
+    uint8_t* data = NULL;
+    size_t length = 0;
+    if (!induct_image_read(path, renderer->reduct, &data, &length))
+    {
+        return false;
+    }
+
+    induct_image_data_t image = {0};
+    const bool decoded = induct_image_decode(path, data, length, &image);
+
+    free(data);
+
+    if (!decoded)
+    {
+        return false;
+    }
+
+    const induct_texture_t texture = induct_renderer_create_texture(renderer, image.width, image.height, image.pixels);
+
+    free(image.pixels);
+
+    if (texture == INDUCT_TEXTURE_INVALID)
+    {
+        fprintf(stderr, "induct: image: failed to create a texture for '%s'\n", path);
+        return false;
+    }
+
+    entry->texture = texture;
+    entry->width = (double)image.width;
+    entry->height = (double)image.height;
+
+    return true;
+}
+
+static void induct_image_entry_clear(induct_renderer_t* renderer, induct_image_entry_t* entry)
+{
+    if (entry->texture != INDUCT_TEXTURE_INVALID)
+    {
+        induct_renderer_destroy_texture(renderer, entry->texture);
+    }
+
+    entry->texture = INDUCT_TEXTURE_INVALID;
+    entry->width = 0.0;
+    entry->height = 0.0;
+}
+
+static induct_image_entry_t* induct_image_entry_get(induct_renderer_t* renderer, const char* path, size_t pathLength,
+    uint64_t now)
+{
+    induct_image_entry_t* entry = induct_cache_get(renderer->images, path, pathLength, now);
+
+    char* terminated = NULL;
+    if (entry == NULL)
+    {
+        terminated = induct_path_terminate(renderer->reduct, path, pathLength);
+
+        entry = calloc(1, sizeof(induct_image_entry_t));
+        if (entry == NULL)
+        {
+            free(terminated);
+            REDUCT_ERROR_THROW(renderer->reduct, "out of memory");
+        }
+
+        entry->texture = INDUCT_TEXTURE_INVALID;
+        entry->checked = now;
+        induct_image_modified(terminated, &entry->modified);
+        induct_image_entry_load(renderer, entry, terminated);
+
+        if (!induct_cache_put(renderer->images, path, pathLength, entry, now))
+        {
+            induct_image_release(renderer, terminated, entry);
+            free(terminated);
+            return NULL;
+        }
+
+        free(terminated);
+        return entry;
+    }
+
+    if (now >= entry->checked && now - entry->checked >= INDUCT_IMAGE_REVALIDATE_INTERVAL)
+    {
+        entry->checked = now;
+
+        terminated = induct_path_terminate(renderer->reduct, path, pathLength);
+
+        uint64_t modified = 0;
+        if (induct_image_modified(terminated, &modified) && modified != entry->modified)
+        {
+            entry->modified = modified;
+
+            induct_image_entry_clear(renderer, entry);
+            induct_image_entry_load(renderer, entry, terminated);
+        }
+
+        free(terminated);
+    }
+
+    return entry;
+}
+
+static void induct_image_fit(induct_image_fit_t fit, double textureWidth, double textureHeight, induct_rect_t dest,
+    induct_rect_t* src, induct_rect_t* target)
+{
+    assert(src != NULL);
+    assert(target != NULL);
+
+    const double destWidth = INDUCT_RECT_WIDTH(dest);
+    const double destHeight = INDUCT_RECT_HEIGHT(dest);
+    const double centerX = dest.left + destWidth * 0.5;
+    const double centerY = dest.top + destHeight * 0.5;
+
+    *src = INDUCT_RECT(0, 0, textureWidth, textureHeight);
+    *target = INDUCT_RECT_EMPTY;
+
+    if (textureWidth <= 0.0 || textureHeight <= 0.0 || destWidth <= 0.0 || destHeight <= 0.0)
+    {
+        *src = INDUCT_RECT_EMPTY;
+        return;
+    }
+
+    switch (fit)
+    {
+    case INDUCT_IMAGE_FIT_CONTAIN:
+    {
+        const double scale = fmin(destWidth / textureWidth, destHeight / textureHeight);
+        *target = INDUCT_RECT_FROM_CENTER(centerX, centerY, textureWidth * scale, textureHeight * scale);
+        break;
+    }
+    case INDUCT_IMAGE_FIT_COVER:
+    {
+        const double destAspect = destWidth / destHeight;
+        const double textureAspect = textureWidth / textureHeight;
+
+        if (textureAspect > destAspect)
+        {
+            const double width = textureHeight * destAspect;
+            *src = INDUCT_RECT((textureWidth - width) * 0.5, 0.0, width, textureHeight);
+        }
+        else
+        {
+            const double height = textureWidth / destAspect;
+            *src = INDUCT_RECT(0.0, (textureHeight - height) * 0.5, textureWidth, height);
+        }
+
+        *target = dest;
+        break;
+    }
+    case INDUCT_IMAGE_FIT_NONE:
+    {
+        *target = INDUCT_RECT_FROM_CENTER(centerX, centerY, textureWidth, textureHeight);
+        break;
+    }
+    case INDUCT_IMAGE_FIT_FILL:
+    default:
+    {
+        *target = dest;
+        break;
+    }
+    }
+}
+
+static double induct_font_normalize_weight(double weight)
+{
+    if (weight < 100.0)
+    {
+        return 100.0;
+    }
+
+    if (weight > 900.0)
+    {
+        return 900.0;
+    }
+
+    return weight;
+}
+
+static double induct_font_effective_weight(const induct_renderer_t* renderer, double weight)
+{
+    if (weight <= 0.0)
+    {
+        weight = renderer->defaultFontWeight;
+    }
+
+    if (weight <= 0.0)
+    {
+        weight = 400.0;
+    }
+
+    return induct_font_normalize_weight(weight);
+}
 
 static uint32_t induct_font_quantize(double size)
 {
@@ -392,717 +771,85 @@ static induct_glyph_entry_t* induct_font_intern_glyph(induct_font_t* font, induc
     return induct_font_find_glyph(fontSize, codepoint);
 }
 
-static void induct_font_release(void* user, const char* key, void* value)
+static induct_font_t* induct_renderer_load_font(induct_renderer_t* renderer, const char* family, size_t familyLength,
+    double weight)
 {
-    (void)key;
+    const char* path = NULL;
+    size_t pathLength = 0;
 
-    induct_renderer_t* renderer = user;
-    induct_font_t* font = value;
-
-    for (uint32_t i = 0; i < font->sizeCount; i++)
+    if (family != NULL && familyLength > 0)
     {
-        if (font->sizes[i].atlas != INDUCT_TEXTURE_INVALID)
-        {
-            induct_renderer_destroy_texture(renderer, font->sizes[i].atlas);
-        }
-        free(font->sizes[i].glyphs);
+        path = family;
+        pathLength = familyLength;
     }
-    free(font->sizes);
-
-    if (font->face != NULL)
+    else if (renderer->defaultFont != NULL)
     {
-        FT_Done_Face(font->face);
+        path = renderer->defaultFont;
+        pathLength = strlen(renderer->defaultFont);
     }
 
-    free(font);
-}
-
-static induct_font_t* induct_renderer_font(induct_renderer_t* renderer, const char* family)
-{
-    const char* path = (family != NULL && family[0] != '\0') ? family : renderer->defaultFont;
     if (path == NULL)
     {
         return NULL;
     }
 
-    induct_font_t* font = induct_cache_get(renderer->fonts, path, 0);
+    const double effectiveWeight = induct_font_effective_weight(renderer, weight);
+    char weightKey[32];
+    const int weightKeyLength = snprintf(weightKey, sizeof(weightKey), "#wght=%08.3f", effectiveWeight);
+    if (weightKeyLength < 0)
+    {
+        REDUCT_ERROR_THROW(renderer->reduct, "failed to format font weight key");
+    }
+
+    const size_t keyLength = pathLength + (size_t)weightKeyLength;
+    char* key = malloc(keyLength);
+    if (key == NULL)
+    {
+        REDUCT_ERROR_THROW(renderer->reduct, "out of memory");
+    }
+    memcpy(key, path, pathLength);
+    memcpy(key + pathLength, weightKey, (size_t)weightKeyLength);
+
+    induct_font_t* font = induct_cache_get(renderer->fonts, key, keyLength, 0);
     if (font != NULL)
     {
+        free(key);
         return font->face != NULL ? font : NULL;
     }
 
     font = calloc(1, sizeof(induct_font_t));
     if (font == NULL)
     {
+        free(key);
         REDUCT_ERROR_THROW(renderer->reduct, "out of memory");
     }
 
     font->renderer = renderer;
 
-    if (FT_New_Face(renderer->library, path, 0, &font->face) != 0)
+    char* terminated = induct_path_terminate(renderer->reduct, path, pathLength);
+    if (FT_New_Face(renderer->library, terminated, 0, &font->face) != 0)
     {
-        fprintf(stderr, "induct: font: failed to load '%s'\n", path);
+        fprintf(stderr, "induct: font: failed to load '%s'\n", terminated);
         font->face = NULL;
     }
+    free(terminated);
 
-    if (!induct_cache_put(renderer->fonts, path, font, 0))
+    if (font->face != NULL)
     {
-        induct_font_release(renderer, path, font);
+        FT_Fixed coordinate = (FT_Fixed)llround(effectiveWeight * 65536.0);
+        FT_Set_Var_Design_Coordinates(font->face, 1, &coordinate);
+    }
+
+    if (!induct_cache_put(renderer->fonts, key, keyLength, font, 0))
+    {
+        induct_font_release(renderer, key, font);
+        free(key);
         return NULL;
     }
+    free(key);
 
     return font->face != NULL ? font : NULL;
 }
-
-uint32_t induct_renderer_decode_utf8(const char* string, uint32_t* outLength)
-{
-    const uint8_t* bytes = (const uint8_t*)string;
-    const uint8_t first = bytes[0];
-
-    uint32_t codepoint = 0xFFFD;
-    uint32_t length = 1;
-
-    if (first < 0x80)
-    {
-        codepoint = first;
-    }
-    else if ((first & 0xE0) == 0xC0)
-    {
-        length = 2;
-        codepoint = first & 0x1F;
-    }
-    else if ((first & 0xF0) == 0xE0)
-    {
-        length = 3;
-        codepoint = first & 0x0F;
-    }
-    else if ((first & 0xF8) == 0xF0)
-    {
-        length = 4;
-        codepoint = first & 0x07;
-    }
-
-    for (uint32_t i = 1; i < length; i++)
-    {
-        if ((bytes[i] & 0xC0) != 0x80)
-        {
-            *outLength = 1;
-            return 0xFFFD;
-        }
-        codepoint = (codepoint << 6) | (bytes[i] & 0x3F);
-    }
-
-    *outLength = length;
-    return codepoint;
-}
-
-void induct_renderer_set_default_font(induct_renderer_t* renderer, const char* path)
-{
-    assert(renderer != NULL);
-
-    if (renderer->defaultFont != NULL && path != NULL && strcmp(renderer->defaultFont, path) == 0)
-    {
-        return;
-    }
-
-    free(renderer->defaultFont);
-    renderer->defaultFont = NULL;
-
-    if (path != NULL && path[0] != '\0')
-    {
-        const size_t length = strlen(path) + 1;
-        renderer->defaultFont = malloc(length);
-        if (renderer->defaultFont == NULL)
-        {
-            REDUCT_ERROR_THROW(renderer->reduct, "out of memory");
-        }
-        memcpy(renderer->defaultFont, path, length);
-    }
-}
-
-bool induct_renderer_text_metrics(induct_renderer_t* renderer, const char* family, double size,
-    induct_font_metrics_t* out)
-{
-    assert(out != NULL);
-    assert(renderer != NULL);
-
-    induct_font_t* font = induct_renderer_font(renderer, family);
-    if (font == NULL)
-    {
-        return false;
-    }
-
-    const induct_font_size_t* fontSize = induct_font_ensure_size(font, induct_font_quantize(size));
-
-    out->size = fontSize->size;
-    out->ascent = fontSize->ascent;
-    out->descent = fontSize->descent;
-
-    return true;
-}
-
-void induct_renderer_measure_text(induct_renderer_t* renderer, const char* family, double size, const char* string,
-    size_t length, induct_rect_t* out)
-{
-    assert(out != NULL);
-    assert(renderer != NULL);
-
-    *out = INDUCT_RECT_EMPTY;
-
-    if (string == NULL || length == 0)
-    {
-        return;
-    }
-
-    induct_font_t* font = induct_renderer_font(renderer, family);
-    if (font == NULL)
-    {
-        return;
-    }
-
-    induct_font_size_t* fontSize = induct_font_ensure_size(font, induct_font_quantize(size));
-
-    double width = 0;
-    const char* c = string;
-    while ((size_t)(c - string) < length)
-    {
-        uint32_t codepointLength = 0;
-        const uint32_t codepoint = induct_renderer_decode_utf8(c, &codepointLength);
-        c += codepointLength;
-
-        const induct_glyph_entry_t* entry = induct_font_intern_glyph(font, fontSize, codepoint);
-        width += entry->glyph.advance;
-    }
-
-    *out = INDUCT_RECT(0, 0, width, fontSize->ascent + fontSize->descent);
-}
-
-void induct_renderer_draw_text(induct_renderer_t* renderer, const char* family, double size, double x, double y,
-    const char* string, size_t length, induct_pixel_t color)
-{
-    assert(renderer != NULL);
-
-    if (string == NULL || length == 0)
-    {
-        return;
-    }
-
-    induct_font_t* font = induct_renderer_font(renderer, family);
-    if (font == NULL)
-    {
-        return;
-    }
-
-    const uint32_t quantized = induct_font_quantize(size);
-
-    double pen = 0;
-    const char* c = string;
-    while ((size_t)(c - string) < length)
-    {
-        uint32_t codepointLength = 0;
-        const uint32_t codepoint = induct_renderer_decode_utf8(c, &codepointLength);
-        c += codepointLength;
-
-        induct_font_size_t* fontSize = induct_font_ensure_size(font, quantized);
-        induct_glyph_entry_t* entry = induct_font_intern_glyph(font, fontSize, codepoint);
-        if (!entry->baked)
-        {
-            induct_font_bake_glyph(font, fontSize, entry);
-        }
-
-        if (INDUCT_RECT_VALID(entry->glyph.rect))
-        {
-            const double left = floor(x + pen + entry->glyph.bearingX + 0.5);
-            const double top = floor(y - entry->glyph.bearingY + 0.5);
-            induct_renderer_draw_texture(renderer,
-                INDUCT_RECT(left, top, INDUCT_RECT_WIDTH(entry->glyph.rect), INDUCT_RECT_HEIGHT(entry->glyph.rect)),
-                entry->glyph.rect, entry->glyph.atlas, color);
-        }
-
-        pen += entry->glyph.advance;
-    }
-}
-
-typedef struct
-{
-    induct_texture_t texture;
-    double width;
-    double height;
-    uint64_t modified;
-    uint64_t checked;
-} induct_image_entry_t;
-
-typedef struct
-{
-    const char* name;
-    induct_image_decoder_t decode;
-} induct_image_decoder_entry_t;
-
-static induct_image_decoder_entry_t decoders[INDUCT_IMAGE_MAX_DECODER];
-static uint32_t decoderCount = 0;
-static bool builtinsRegistered = false;
-
-static bool induct_image_png_decode(const uint8_t* data, size_t length, induct_image_data_t* out)
-{
-    if (data == NULL || out == NULL || length < 8)
-    {
-        return false;
-    }
-
-    png_image image;
-    memset(&image, 0, sizeof(image));
-    image.version = PNG_IMAGE_VERSION;
-
-    if (!png_image_begin_read_from_memory(&image, data, length))
-    {
-        return false;
-    }
-
-    image.format = PNG_FORMAT_BGRA;
-
-    const uint32_t width = image.width;
-    const uint32_t height = image.height;
-    if (width == 0 || height == 0)
-    {
-        png_image_free(&image);
-        return false;
-    }
-
-    const size_t rowBytes = (size_t)width * sizeof(induct_pixel_t);
-    const size_t rowStride = PNG_IMAGE_ROW_STRIDE(image);
-    const size_t bufferSize = rowStride * (size_t)height;
-
-    uint8_t* buffer = malloc(bufferSize);
-    if (buffer == NULL)
-    {
-        png_image_free(&image);
-        return false;
-    }
-
-    if (!png_image_finish_read(&image, NULL, buffer, (png_int_32)rowStride, NULL))
-    {
-        free(buffer);
-        png_image_free(&image);
-        return false;
-    }
-
-    png_image_free(&image);
-
-    induct_pixel_t* pixels = malloc(rowBytes * (size_t)height);
-    if (pixels == NULL)
-    {
-        free(buffer);
-        return false;
-    }
-
-    for (uint32_t y = 0; y < height; y++)
-    {
-        memcpy(&pixels[(size_t)y * width], buffer + (size_t)y * rowStride, rowBytes);
-    }
-
-    free(buffer);
-
-    out->width = width;
-    out->height = height;
-    out->pixels = pixels;
-
-    return true;
-}
-
-static void induct_image_append_decoder(const char* name, induct_image_decoder_t decoder)
-{
-    if (decoderCount >= INDUCT_IMAGE_MAX_DECODER)
-    {
-        fprintf(stderr, "induct: image: maximum decoder count reached, '%s' is ignored\n", name);
-        return;
-    }
-
-    decoders[decoderCount].name = name;
-    decoders[decoderCount].decode = decoder;
-    decoderCount++;
-}
-
-static void induct_image_register_builtins(void)
-{
-    if (builtinsRegistered)
-    {
-        return;
-    }
-
-    builtinsRegistered = true;
-    induct_image_append_decoder("png", induct_image_png_decode);
-}
-
-static bool induct_image_read(const char* path, reduct_t* reduct, uint8_t** outData, size_t* outLength);
-static bool induct_image_decode(const char* path, const uint8_t* data, size_t length, induct_image_data_t* out);
-
-bool induct_image_load(const char* path, induct_image_data_t* out)
-{
-    assert(out != NULL);
-
-    *out = (induct_image_data_t){0};
-
-    if (path == NULL || path[0] == '\0')
-    {
-        return false;
-    }
-
-    induct_image_register_builtins();
-
-    uint8_t* data = NULL;
-    size_t length = 0;
-    if (!induct_image_read(path, NULL, &data, &length))
-    {
-        return false;
-    }
-
-    const bool decoded = induct_image_decode(path, data, length, out);
-    free(data);
-
-    return decoded;
-}
-
-void induct_image_decoder_register(const char* name, induct_image_decoder_t decoder)
-{
-    if (name == NULL || decoder == NULL)
-    {
-        return;
-    }
-
-    induct_image_register_builtins();
-    induct_image_append_decoder(name, decoder);
-}
-
-static bool induct_image_modified(const char* path, uint64_t* modified)
-{
-#if defined(_MSC_VER)
-    struct _stat info;
-    if (_stat(path, &info) != 0)
-    {
-        return false;
-    }
-#else
-    struct stat info;
-    if (stat(path, &info) != 0)
-    {
-        return false;
-    }
-#endif
-
-    *modified = (uint64_t)info.st_mtime;
-    return true;
-}
-
-static void induct_image_release(void* user, const char* key, void* value)
-{
-    (void)key;
-
-    induct_renderer_t* renderer = user;
-    induct_image_entry_t* entry = value;
-
-    if (entry->texture != INDUCT_TEXTURE_INVALID)
-    {
-        induct_renderer_destroy_texture(renderer, entry->texture);
-    }
-
-    free(entry);
-}
-
-static bool induct_image_read(const char* path, reduct_t* reduct, uint8_t** outData, size_t* outLength)
-{
-    *outData = NULL;
-    *outLength = 0;
-
-    FILE* file = fopen(path, "rb");
-    if (file == NULL)
-    {
-        fprintf(stderr, "induct: image: failed to open '%s'\n", path);
-        return false;
-    }
-
-    if (fseek(file, 0, SEEK_END) != 0)
-    {
-        fclose(file);
-        fprintf(stderr, "induct: image: failed to read '%s'\n", path);
-        return false;
-    }
-
-    const long size = ftell(file);
-    if (size <= 0)
-    {
-        fclose(file);
-        fprintf(stderr, "induct: image: '%s' is empty\n", path);
-        return false;
-    }
-
-    rewind(file);
-
-    uint8_t* data = malloc((size_t)size);
-    if (data == NULL)
-    {
-        fclose(file);
-
-        if (reduct != NULL)
-        {
-            REDUCT_ERROR_THROW(reduct, "out of memory");
-        }
-
-        abort();
-    }
-
-    if (fread(data, 1, (size_t)size, file) != (size_t)size)
-    {
-        fclose(file);
-        free(data);
-        fprintf(stderr, "induct: image: failed to read '%s'\n", path);
-        return false;
-    }
-
-    fclose(file);
-
-    *outData = data;
-    *outLength = (size_t)size;
-
-    return true;
-}
-
-static bool induct_image_decode(const char* path, const uint8_t* data, size_t length, induct_image_data_t* out)
-{
-    *out = (induct_image_data_t){0};
-
-    for (uint32_t i = 0; i < decoderCount; i++)
-    {
-        if (decoders[i].decode(data, length, out))
-        {
-            if (out->pixels == NULL || out->width == 0 || out->height == 0)
-            {
-                free(out->pixels);
-                *out = (induct_image_data_t){0};
-                fprintf(stderr, "induct: image: decoder returned an empty image for '%s'\n", path);
-                return false;
-            }
-
-            return true;
-        }
-    }
-
-    fprintf(stderr, "induct: image: no decoder recognized '%s'\n", path);
-    return false;
-}
-
-static bool induct_image_entry_load(induct_renderer_t* renderer, induct_image_entry_t* entry, const char* path)
-{
-    uint8_t* data = NULL;
-    size_t length = 0;
-    if (!induct_image_read(path, renderer->reduct, &data, &length))
-    {
-        return false;
-    }
-
-    induct_image_data_t image = {0};
-    const bool decoded = induct_image_decode(path, data, length, &image);
-
-    free(data);
-
-    if (!decoded)
-    {
-        return false;
-    }
-
-    const induct_texture_t texture = induct_renderer_create_texture(renderer, image.width, image.height, image.pixels);
-
-    free(image.pixels);
-
-    if (texture == INDUCT_TEXTURE_INVALID)
-    {
-        fprintf(stderr, "induct: image: failed to create a texture for '%s'\n", path);
-        return false;
-    }
-
-    entry->texture = texture;
-    entry->width = (double)image.width;
-    entry->height = (double)image.height;
-
-    return true;
-}
-
-static void induct_image_entry_clear(induct_renderer_t* renderer, induct_image_entry_t* entry)
-{
-    if (entry->texture != INDUCT_TEXTURE_INVALID)
-    {
-        induct_renderer_destroy_texture(renderer, entry->texture);
-    }
-
-    entry->texture = INDUCT_TEXTURE_INVALID;
-    entry->width = 0.0;
-    entry->height = 0.0;
-}
-
-static induct_image_entry_t* induct_image_entry_get(induct_renderer_t* renderer, const char* path, uint64_t now)
-{
-    induct_image_entry_t* entry = induct_cache_get(renderer->images, path, now);
-
-    if (entry == NULL)
-    {
-        entry = calloc(1, sizeof(induct_image_entry_t));
-        if (entry == NULL)
-        {
-            REDUCT_ERROR_THROW(renderer->reduct, "out of memory");
-        }
-
-        entry->texture = INDUCT_TEXTURE_INVALID;
-        entry->checked = now;
-        induct_image_modified(path, &entry->modified);
-        induct_image_entry_load(renderer, entry, path);
-
-        if (!induct_cache_put(renderer->images, path, entry, now))
-        {
-            induct_image_release(renderer, path, entry);
-            return NULL;
-        }
-
-        return entry;
-    }
-
-    if (now >= entry->checked && now - entry->checked >= INDUCT_IMAGE_REVALIDATE_INTERVAL)
-    {
-        entry->checked = now;
-
-        uint64_t modified = 0;
-        if (induct_image_modified(path, &modified) && modified != entry->modified)
-        {
-            entry->modified = modified;
-
-            induct_image_entry_clear(renderer, entry);
-            induct_image_entry_load(renderer, entry, path);
-        }
-    }
-
-    return entry;
-}
-
-static void induct_image_fit(induct_image_fit_t fit, double textureWidth, double textureHeight, induct_rect_t dest,
-    induct_rect_t* src, induct_rect_t* target)
-{
-    assert(src != NULL);
-    assert(target != NULL);
-
-    const double destWidth = INDUCT_RECT_WIDTH(dest);
-    const double destHeight = INDUCT_RECT_HEIGHT(dest);
-    const double centerX = dest.left + destWidth * 0.5;
-    const double centerY = dest.top + destHeight * 0.5;
-
-    *src = INDUCT_RECT(0, 0, textureWidth, textureHeight);
-    *target = INDUCT_RECT_EMPTY;
-
-    if (textureWidth <= 0.0 || textureHeight <= 0.0 || destWidth <= 0.0 || destHeight <= 0.0)
-    {
-        *src = INDUCT_RECT_EMPTY;
-        return;
-    }
-
-    switch (fit)
-    {
-    case INDUCT_IMAGE_FIT_CONTAIN:
-    {
-        const double scale = fmin(destWidth / textureWidth, destHeight / textureHeight);
-        *target = INDUCT_RECT_FROM_CENTER(centerX, centerY, textureWidth * scale, textureHeight * scale);
-        break;
-    }
-    case INDUCT_IMAGE_FIT_COVER:
-    {
-        const double destAspect = destWidth / destHeight;
-        const double textureAspect = textureWidth / textureHeight;
-
-        if (textureAspect > destAspect)
-        {
-            const double width = textureHeight * destAspect;
-            *src = INDUCT_RECT((textureWidth - width) * 0.5, 0.0, width, textureHeight);
-        }
-        else
-        {
-            const double height = textureWidth / destAspect;
-            *src = INDUCT_RECT(0.0, (textureHeight - height) * 0.5, textureWidth, height);
-        }
-
-        *target = dest;
-        break;
-    }
-    case INDUCT_IMAGE_FIT_NONE:
-    {
-        *target = INDUCT_RECT_FROM_CENTER(centerX, centerY, textureWidth, textureHeight);
-        break;
-    }
-    case INDUCT_IMAGE_FIT_FILL:
-    default:
-    {
-        *target = dest;
-        break;
-    }
-    }
-}
-
-bool induct_renderer_measure_image(induct_renderer_t* renderer, const char* path, uint64_t now, double* width,
-    double* height)
-{
-    assert(renderer != NULL);
-    assert(width != NULL);
-    assert(height != NULL);
-
-    *width = 0.0;
-    *height = 0.0;
-
-    if (path == NULL || path[0] == '\0')
-    {
-        return false;
-    }
-
-    induct_image_entry_t* entry = induct_image_entry_get(renderer, path, now);
-
-    if (entry == NULL || entry->texture == INDUCT_TEXTURE_INVALID)
-    {
-        return false;
-    }
-
-    *width = entry->width;
-    *height = entry->height;
-
-    return true;
-}
-
-void induct_renderer_draw_image(induct_renderer_t* renderer, const char* path, induct_rect_t dest,
-    induct_image_fit_t fit, induct_pixel_t tint, uint64_t now)
-{
-    assert(renderer != NULL);
-
-    if (path == NULL || path[0] == '\0' || !INDUCT_RECT_VALID(dest))
-    {
-        return;
-    }
-
-    induct_image_entry_t* entry = induct_image_entry_get(renderer, path, now);
-
-    if (entry == NULL || entry->texture == INDUCT_TEXTURE_INVALID)
-    {
-        return;
-    }
-
-    induct_rect_t src;
-    induct_rect_t target;
-    induct_image_fit(fit, entry->width, entry->height, dest, &src, &target);
-
-    if (!INDUCT_RECT_VALID(src) || !INDUCT_RECT_VALID(target))
-    {
-        return;
-    }
-
-    induct_renderer_push_clip(renderer, dest);
-    induct_renderer_draw_texture(renderer, target, src, entry->texture, tint);
-    induct_renderer_pop_clip(renderer);
-}
-
-static induct_renderer_backend_t backends[INDUCT_RENDERER_MAX_BACKEND];
-static uint32_t backendCount = 0;
 
 void induct_renderer_register(induct_renderer_backend_t* backend)
 {
@@ -1115,6 +862,24 @@ void induct_renderer_register(induct_renderer_backend_t* backend)
     backends[backendCount++] = *backend;
 }
 
+void induct_renderer_decoder_register(const char* name, induct_decoder_t decoder)
+{
+    if (name == NULL || decoder == NULL)
+    {
+        return;
+    }
+
+    if (decoderCount >= INDUCT_IMAGE_MAX_DECODER)
+    {
+        fprintf(stderr, "induct: image: maximum decoder count reached, '%s' is ignored\n", name);
+        return;
+    }
+
+    decoders[decoderCount].name = name;
+    decoders[decoderCount].decode = decoder;
+    decoderCount++;
+}
+
 induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name)
 {
     for (uint32_t i = 0; i < backendCount; i++)
@@ -1125,8 +890,7 @@ induct_renderer_t* induct_renderer_new(induct_window_t* window, const char* name
 
             renderer->reduct = (window != NULL) ? induct_window_get_reduct(window) : NULL;
             renderer->defaultFont = NULL;
-
-            induct_image_register_builtins();
+            renderer->defaultFontWeight = 400.0;
 
             renderer->fonts = induct_cache_new(renderer->reduct, 0, induct_font_release, renderer);
             renderer->images =
@@ -1157,14 +921,205 @@ void induct_renderer_free(induct_renderer_t* renderer)
     renderer->backend->destroy_instance(renderer);
 }
 
-static induct_rect_t induct_renderer_content_box(const induct_widget_props_t* props, induct_rect_t layout)
+void induct_renderer_set_default_font(induct_renderer_t* renderer, const char* path)
 {
-    const double left = layout.left + props->borderWidthLeft + props->paddingLeft;
-    const double top = layout.top + props->borderWidthTop + props->paddingTop;
-    const double right = layout.right - props->borderWidthRight - props->paddingRight;
-    const double bottom = layout.bottom - props->borderWidthBottom - props->paddingBottom;
+    assert(renderer != NULL);
 
-    return INDUCT_RECT(left, top, right > left ? right - left : 0.0, bottom > top ? bottom - top : 0.0);
+    if (renderer->defaultFont != NULL && path != NULL && strcmp(renderer->defaultFont, path) == 0)
+    {
+        return;
+    }
+
+    free(renderer->defaultFont);
+    renderer->defaultFont = NULL;
+
+    if (path != NULL && path[0] != '\0')
+    {
+        const size_t length = strlen(path) + 1;
+        renderer->defaultFont = malloc(length);
+        if (renderer->defaultFont == NULL)
+        {
+            REDUCT_ERROR_THROW(renderer->reduct, "out of memory");
+        }
+        memcpy(renderer->defaultFont, path, length);
+    }
+}
+
+void induct_renderer_set_default_font_weight(induct_renderer_t* renderer, double weight)
+{
+    assert(renderer != NULL);
+
+    if (weight <= 0.0)
+    {
+        weight = 400.0;
+    }
+
+    renderer->defaultFontWeight = induct_font_normalize_weight(weight);
+}
+
+bool induct_renderer_text_metrics(induct_renderer_t* renderer, const char* family, size_t familyLength, double size,
+    double weight, induct_font_metrics_t* out)
+{
+    assert(out != NULL);
+    assert(renderer != NULL);
+
+    induct_font_t* font = induct_renderer_load_font(renderer, family, familyLength, weight);
+    if (font == NULL)
+    {
+        return false;
+    }
+
+    const induct_font_size_t* fontSize = induct_font_ensure_size(font, induct_font_quantize(size));
+
+    out->size = fontSize->size;
+    out->ascent = fontSize->ascent;
+    out->descent = fontSize->descent;
+
+    return true;
+}
+
+void induct_renderer_measure_text(induct_renderer_t* renderer, const char* family, size_t familyLength, double size,
+    double weight, const char* string, size_t stringLength, induct_rect_t* out)
+{
+    assert(out != NULL);
+    assert(renderer != NULL);
+
+    *out = INDUCT_RECT_EMPTY;
+
+    if (string == NULL || stringLength == 0)
+    {
+        return;
+    }
+
+    induct_font_t* font = induct_renderer_load_font(renderer, family, familyLength, weight);
+    if (font == NULL)
+    {
+        return;
+    }
+
+    induct_font_size_t* fontSize = induct_font_ensure_size(font, induct_font_quantize(size));
+
+    double width = 0;
+    size_t offset = 0;
+    while (offset < stringLength)
+    {
+        uint32_t codepoint = 0;
+        size_t codepointLength = 0;
+        induct_utf8_decode(string + offset, stringLength - offset, &codepoint, &codepointLength);
+        offset += codepointLength;
+
+        const induct_glyph_entry_t* entry = induct_font_intern_glyph(font, fontSize, codepoint);
+        width += entry->glyph.advance;
+    }
+
+    *out = INDUCT_RECT(0, 0, width, fontSize->ascent + fontSize->descent);
+}
+
+
+bool induct_renderer_measure_image(induct_renderer_t* renderer, const char* path, size_t pathLength, uint64_t now,
+    double* width, double* height)
+{
+    assert(renderer != NULL);
+    assert(width != NULL);
+    assert(height != NULL);
+
+    *width = 0.0;
+    *height = 0.0;
+
+    if (path == NULL || pathLength == 0)
+    {
+        return false;
+    }
+
+    induct_image_entry_t* entry = induct_image_entry_get(renderer, path, pathLength, now);
+
+    if (entry == NULL || entry->texture == INDUCT_TEXTURE_INVALID)
+    {
+        return false;
+    }
+
+    *width = entry->width;
+    *height = entry->height;
+
+    return true;
+}
+
+void induct_renderer_draw_image(induct_renderer_t* renderer, const char* path, size_t pathLength, induct_rect_t dest,
+    induct_image_fit_t fit, induct_pixel_t tint, uint64_t now)
+{
+    assert(renderer != NULL);
+
+    if (path == NULL || pathLength == 0 || !INDUCT_RECT_VALID(dest))
+    {
+        return;
+    }
+
+    induct_image_entry_t* entry = induct_image_entry_get(renderer, path, pathLength, now);
+
+    if (entry == NULL || entry->texture == INDUCT_TEXTURE_INVALID)
+    {
+        return;
+    }
+
+    induct_rect_t src;
+    induct_rect_t target;
+    induct_image_fit(fit, entry->width, entry->height, dest, &src, &target);
+
+    if (!INDUCT_RECT_VALID(src) || !INDUCT_RECT_VALID(target))
+    {
+        return;
+    }
+
+    induct_renderer_push_clip(renderer, dest);
+    induct_renderer_draw_texture(renderer, target, src, entry->texture, tint);
+    induct_renderer_pop_clip(renderer);
+}
+
+void induct_renderer_draw_text(induct_renderer_t* renderer, const char* family, size_t familyLength, double size,
+    double weight, double x, double y, const char* string, size_t stringLength, induct_pixel_t color)
+{
+    assert(renderer != NULL);
+
+    if (string == NULL || stringLength == 0)
+    {
+        return;
+    }
+
+    induct_font_t* font = induct_renderer_load_font(renderer, family, familyLength, weight);
+    if (font == NULL)
+    {
+        return;
+    }
+
+    const uint32_t quantized = induct_font_quantize(size);
+    induct_font_size_t* fontSize = induct_font_ensure_size(font, quantized);
+
+    double pen = 0;
+    size_t offset = 0;
+    while (offset < stringLength)
+    {
+        uint32_t codepoint = 0;
+        size_t codepointLength = 0;
+        induct_utf8_decode(string + offset, stringLength - offset, &codepoint, &codepointLength);
+        offset += codepointLength;
+
+        induct_glyph_entry_t* entry = induct_font_intern_glyph(font, fontSize, codepoint);
+        if (!entry->baked)
+        {
+            induct_font_bake_glyph(font, fontSize, entry);
+        }
+
+        if (INDUCT_RECT_VALID(entry->glyph.rect))
+        {
+            const double left = floor(x + pen + entry->glyph.bearingX + 0.5);
+            const double top = floor(y - entry->glyph.bearingY + 0.5);
+            induct_renderer_draw_texture(renderer,
+                INDUCT_RECT(left, top, INDUCT_RECT_WIDTH(entry->glyph.rect), INDUCT_RECT_HEIGHT(entry->glyph.rect)),
+                entry->glyph.rect, entry->glyph.atlas, color);
+        }
+
+        pen += entry->glyph.advance;
+    }
 }
 
 static void induct_renderer_draw_widget_text(induct_renderer_t* renderer, const induct_widget_t* widget,
@@ -1176,28 +1131,28 @@ static void induct_renderer_draw_widget_text(induct_renderer_t* renderer, const 
     }
 
     const char* font = widget->font != NULL ? widget->font->chars : NULL;
+    const size_t fontLength = widget->font != NULL ? widget->font->length : 0;
 
     induct_font_metrics_t metrics;
-    if (!induct_renderer_text_metrics(renderer, font, props->fontSize, &metrics))
+    if (!induct_renderer_text_metrics(renderer, font, fontLength, props->fontSize, props->fontWeight, &metrics))
     {
         return;
     }
 
     induct_rect_t textBox;
-    induct_renderer_measure_text(renderer, font, props->fontSize, widget->content->chars, widget->content->length,
-        &textBox);
+    induct_renderer_measure_text(renderer, font, fontLength, props->fontSize, props->fontWeight, widget->content->chars,
+        widget->content->length, &textBox);
 
     const double textWidth = INDUCT_RECT_WIDTH(textBox);
     const double textHeight = metrics.ascent + metrics.descent;
 
+    const bool column = (props->flexDirection == INDUCT_FLEX_DIRECTION_COLUMN ||
+        props->flexDirection == INDUCT_FLEX_DIRECTION_COLUMN_REVERSE);
+
     const double mainSpace =
-        (props->flexDirection == INDUCT_FLEX_DIRECTION_ROW || props->flexDirection == INDUCT_FLEX_DIRECTION_ROW_REVERSE)
-        ? INDUCT_RECT_WIDTH(content) - textWidth
-        : INDUCT_RECT_HEIGHT(content) - textHeight;
+        column ? INDUCT_RECT_HEIGHT(content) - textHeight : INDUCT_RECT_WIDTH(content) - textWidth;
     const double crossSpace =
-        (props->flexDirection == INDUCT_FLEX_DIRECTION_ROW || props->flexDirection == INDUCT_FLEX_DIRECTION_ROW_REVERSE)
-        ? INDUCT_RECT_HEIGHT(content) - textHeight
-        : INDUCT_RECT_WIDTH(content) - textWidth;
+        column ? INDUCT_RECT_WIDTH(content) - textWidth : INDUCT_RECT_HEIGHT(content) - textHeight;
 
     double mainOffset = 0.0;
     if (props->justifyContent == INDUCT_JUSTIFY_CONTENT_CENTER)
@@ -1219,13 +1174,10 @@ static void induct_renderer_draw_widget_text(induct_renderer_t* renderer, const 
         crossOffset = crossSpace;
     }
 
-    const bool column = (props->flexDirection == INDUCT_FLEX_DIRECTION_COLUMN ||
-        props->flexDirection == INDUCT_FLEX_DIRECTION_COLUMN_REVERSE);
-
     induct_renderer_push_clip(renderer, content);
-    induct_renderer_draw_text(renderer, font, props->fontSize, content.left + (column ? crossOffset : mainOffset),
-        content.top + (column ? mainOffset : crossOffset) + metrics.ascent, widget->content->chars,
-        widget->content->length, props->color);
+    induct_renderer_draw_text(renderer, font, fontLength, props->fontSize, props->fontWeight,
+        content.left + (column ? crossOffset : mainOffset), content.top + (column ? mainOffset : crossOffset) + metrics.ascent,
+        widget->content->chars, widget->content->length, props->color);
     induct_renderer_pop_clip(renderer);
 }
 
@@ -1326,7 +1278,6 @@ static void induct_renderer_draw_widget_recursive(induct_renderer_t* renderer, i
     double offsetX, double offsetY)
 {
     induct_box_t box;
-
     widget->dirty = INDUCT_DIRTY_NONE;
 
     induct_widget_props_t props;
@@ -1337,7 +1288,7 @@ static void induct_renderer_draw_widget_recursive(induct_renderer_t* renderer, i
     box.background = props.background;
 
     const induct_rect_t layout = INDUCT_RECT_OFFSET(widget->layout, offsetX, offsetY);
-    const induct_rect_t content = induct_renderer_content_box(&props, layout);
+    const induct_rect_t content = induct_widget_content_rect(&props, layout);
 
     induct_renderer_push_blend_mode(renderer, INDUCT_BLEND_ALPHA);
 
@@ -1345,7 +1296,8 @@ static void induct_renderer_draw_widget_recursive(induct_renderer_t* renderer, i
 
     if (widget->image != NULL)
     {
-        induct_renderer_draw_image(renderer, widget->image->chars, content, props.imageFit, props.imageTint, now);
+        induct_renderer_draw_image(renderer, widget->image->chars, widget->image->length, content, props.imageFit,
+            props.imageTint, now);
     }
 
     induct_renderer_draw_widget_text(renderer, widget, &props, content);
@@ -1425,9 +1377,18 @@ typedef struct
     int32_t boxDraws;
     int32_t boxDrawsUnblended;
     int32_t circleDraws;
+    int32_t arcDraws;
+    double arcX;
+    double arcY;
+    double arcRadius;
+    double arcStartAngle;
+    double arcSweepAngle;
+    double arcThickness;
+    induct_pixel_t arcColor;
     int32_t textureCreates;
     int32_t textureDestroys;
     int32_t textureDraws;
+    int32_t textureReads;
 } induct_test_calls_t;
 
 static induct_test_calls_t inductTestCalls;
@@ -1477,6 +1438,20 @@ static void induct_test_update_texture(induct_renderer_t* renderer, induct_textu
     (void)texture;
     (void)rect;
     (void)pixels;
+}
+
+static void induct_test_read_texture(induct_renderer_t* renderer, induct_texture_t texture, induct_rect_t rect,
+    induct_pixel_t* pixels)
+{
+    (void)renderer;
+    (void)texture;
+    (void)rect;
+
+    inductTestCalls.textureReads++;
+    if (pixels != NULL)
+    {
+        pixels[0] = INDUCT_PIXEL(128, 255, 0, 0);
+    }
 }
 
 static void induct_test_push_target(induct_renderer_t* renderer, induct_texture_t texture)
@@ -1611,15 +1586,19 @@ static void induct_test_draw_circle(induct_renderer_t* renderer, double x, doubl
     inductTestCalls.circleDraws++;
 }
 
-static void induct_test_draw_circle_border(induct_renderer_t* renderer, double x, double y, double radius,
-    double thickness, induct_pixel_t color)
+static void induct_test_draw_arc(induct_renderer_t* renderer, double x, double y, double radius, double startAngle,
+    double sweepAngle, double thickness, induct_pixel_t color)
 {
     (void)renderer;
-    (void)x;
-    (void)y;
-    (void)radius;
-    (void)thickness;
-    (void)color;
+
+    inductTestCalls.arcDraws++;
+    inductTestCalls.arcX = x;
+    inductTestCalls.arcY = y;
+    inductTestCalls.arcRadius = radius;
+    inductTestCalls.arcStartAngle = startAngle;
+    inductTestCalls.arcSweepAngle = sweepAngle;
+    inductTestCalls.arcThickness = thickness;
+    inductTestCalls.arcColor = color;
 }
 
 static induct_rect_t inductTestTextureDest;
@@ -1651,6 +1630,7 @@ induct_renderer_t* induct_test_renderer_new(void)
         backend.create_texture = induct_test_create_texture;
         backend.destroy_texture = induct_test_destroy_texture;
         backend.update_texture = induct_test_update_texture;
+        backend.read_texture = induct_test_read_texture;
         backend.push_target = induct_test_push_target;
         backend.pop_target = induct_test_pop_target;
         backend.push_clip = induct_test_push_clip;
@@ -1667,7 +1647,7 @@ induct_renderer_t* induct_test_renderer_new(void)
         backend.draw_box = induct_test_draw_box;
         backend.draw_line = induct_test_draw_line;
         backend.draw_circle = induct_test_draw_circle;
-        backend.draw_circle_border = induct_test_draw_circle_border;
+        backend.draw_arc = induct_test_draw_arc;
         backend.draw_texture = induct_test_draw_texture;
 
         induct_renderer_register(&backend);
@@ -1696,6 +1676,11 @@ int32_t induct_test_texture_destroys(void)
 int32_t induct_test_texture_draws(void)
 {
     return inductTestCalls.textureDraws;
+}
+
+int32_t induct_test_texture_reads(void)
+{
+    return inductTestCalls.textureReads;
 }
 
 void induct_test_texture_draw(induct_rect_t* dest, induct_rect_t* src, induct_texture_t* texture)
@@ -1862,6 +1847,26 @@ INDUCT_TEST_DEFINE(paint_unbalanced_stack)
     induct_renderer_free(renderer);
 }
 
+INDUCT_TEST_DEFINE(renderer_draw_arc)
+{
+    induct_renderer_t* renderer = induct_test_renderer_new();
+    INDUCT_TEST_ASSERT(renderer != NULL);
+
+    const induct_pixel_t color = INDUCT_PIXEL(0xFF, 0x10, 0x20, 0x30);
+    induct_renderer_draw_arc(renderer, 10.0, 20.0, 7.5, 0.25, 1.75, 2.5, color);
+
+    INDUCT_TEST_ASSERT_EQ(inductTestCalls.arcDraws, 1);
+    INDUCT_TEST_ASSERT_NEAR(inductTestCalls.arcX, 10.0, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(inductTestCalls.arcY, 20.0, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(inductTestCalls.arcRadius, 7.5, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(inductTestCalls.arcStartAngle, 0.25, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(inductTestCalls.arcSweepAngle, 1.75, 0.000001);
+    INDUCT_TEST_ASSERT_NEAR(inductTestCalls.arcThickness, 2.5, 0.000001);
+    INDUCT_TEST_ASSERT_EQ(inductTestCalls.arcColor.argb, color.argb);
+
+    induct_renderer_free(renderer);
+}
+
 INDUCT_TEST_DEFINE(render_widget_blends)
 {
     induct_renderer_t* renderer = induct_test_renderer_new();
@@ -1882,47 +1887,6 @@ INDUCT_TEST_DEFINE(render_widget_blends)
 
     induct_widget_free(root);
     induct_renderer_free(renderer);
-}
-
-static uint8_t* induct_test_read_file(const char* path, size_t* length)
-{
-    FILE* file = fopen(path, "rb");
-    if (file == NULL)
-    {
-        return NULL;
-    }
-
-    if (fseek(file, 0, SEEK_END) != 0)
-    {
-        fclose(file);
-        return NULL;
-    }
-
-    const long size = ftell(file);
-    if (size <= 0 || fseek(file, 0, SEEK_SET) != 0)
-    {
-        fclose(file);
-        return NULL;
-    }
-
-    uint8_t* data = malloc((size_t)size);
-    if (data == NULL)
-    {
-        fclose(file);
-        return NULL;
-    }
-
-    const size_t read = fread(data, 1, (size_t)size, file);
-    fclose(file);
-
-    if (read != (size_t)size)
-    {
-        free(data);
-        return NULL;
-    }
-
-    *length = (size_t)size;
-    return data;
 }
 
 static bool induct_test_image_decode(const uint8_t* data, size_t length, induct_image_data_t* out)
@@ -2008,56 +1972,27 @@ INDUCT_TEST_DEFINE(image_fit_rules)
     INDUCT_TEST_ASSERT(!INDUCT_RECT_VALID(target));
 }
 
-INDUCT_TEST_DEFINE(image_decode_png)
-{
-    size_t length = 0;
-    uint8_t* data = induct_test_read_file(INDUCT_ASSET_DIR "/images/test/pattern.png", &length);
-    INDUCT_TEST_ASSERT(data != NULL);
-
-    induct_image_data_t image = {0};
-    INDUCT_TEST_ASSERT(induct_image_png_decode(data, length, &image));
-    INDUCT_TEST_ASSERT_EQ(image.width, 8);
-    INDUCT_TEST_ASSERT_EQ(image.height, 8);
-
-    INDUCT_TEST_ASSERT_EQ(image.pixels[0].r, 0);
-    INDUCT_TEST_ASSERT_EQ(image.pixels[0].g, 0);
-    INDUCT_TEST_ASSERT_EQ(image.pixels[0].b, 255);
-    INDUCT_TEST_ASSERT_EQ(image.pixels[0].a, 255);
-
-    INDUCT_TEST_ASSERT_EQ(image.pixels[7].r, 224);
-    INDUCT_TEST_ASSERT_EQ(image.pixels[7].b, 31);
-
-    INDUCT_TEST_ASSERT_EQ(image.pixels[7 * 8].r, 0);
-    INDUCT_TEST_ASSERT_EQ(image.pixels[7 * 8].g, 224);
-    INDUCT_TEST_ASSERT_EQ(image.pixels[7 * 8].b, 255);
-
-    free(image.pixels);
-    free(data);
-
-    data = induct_test_read_file(INDUCT_ASSET_DIR "/fonts/InductSans-Regular.ttf", &length);
-    INDUCT_TEST_ASSERT(data != NULL);
-    INDUCT_TEST_ASSERT(!induct_image_png_decode(data, length, &image));
-    free(data);
-}
-
 INDUCT_TEST_DEFINE(image_map_and_draw)
 {
     induct_renderer_t* renderer = induct_test_renderer_new();
     INDUCT_TEST_ASSERT(renderer != NULL);
 
+    const char* imagePath = INDUCT_ASSET_DIR "/images/icons/check.png";
+    const size_t imagePathLength = strlen(imagePath);
+
     double width = 0.0;
     double height = 0.0;
     INDUCT_TEST_ASSERT(
-        induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/images/icons/check.png", 0, &width, &height));
+        induct_renderer_measure_image(renderer, imagePath, imagePathLength, 0, &width, &height));
     INDUCT_TEST_ASSERT_NEAR(width, 32.0, 0.000001);
     INDUCT_TEST_ASSERT_NEAR(height, 32.0, 0.000001);
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_creates(), 1);
 
     INDUCT_TEST_ASSERT(
-        induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/images/icons/check.png", 0, &width, &height));
+        induct_renderer_measure_image(renderer, imagePath, imagePathLength, 0, &width, &height));
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_creates(), 1);
 
-    induct_renderer_draw_image(renderer, INDUCT_ASSET_DIR "/images/icons/check.png", INDUCT_RECT(0.0, 0.0, 64.0, 48.0),
+    induct_renderer_draw_image(renderer, imagePath, imagePathLength, INDUCT_RECT(0.0, 0.0, 64.0, 48.0),
         INDUCT_IMAGE_FIT_CONTAIN, INDUCT_PIXEL_WHITE, 0);
 
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_creates(), 1);
@@ -2070,8 +2005,9 @@ INDUCT_TEST_DEFINE(image_map_and_draw)
     INDUCT_TEST_ASSERT_RECT(target, 8.0, 0.0, 56.0, 48.0);
     INDUCT_TEST_ASSERT_NEAR(INDUCT_RECT_WIDTH(src), 32.0, 0.000001);
 
+    const char* missingPath = INDUCT_ASSET_DIR "/images/missing.png";
     INDUCT_TEST_ASSERT(
-        !induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/images/missing.png", 0, &width, &height));
+        !induct_renderer_measure_image(renderer, missingPath, strlen(missingPath), 0, &width, &height));
 
     induct_renderer_free(renderer);
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_destroys(), 1);
@@ -2079,7 +2015,7 @@ INDUCT_TEST_DEFINE(image_map_and_draw)
 
 INDUCT_TEST_DEFINE(image_decoder_registry)
 {
-    induct_image_decoder_register("test-raw", induct_test_image_decode);
+    induct_renderer_decoder_register("test-raw", induct_test_image_decode);
 
     induct_renderer_t* renderer = induct_test_renderer_new();
     INDUCT_TEST_ASSERT(renderer != NULL);
@@ -2087,12 +2023,12 @@ INDUCT_TEST_DEFINE(image_decoder_registry)
     double width = 0.0;
     double height = 0.0;
 
-    INDUCT_TEST_ASSERT(
-        induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/images/test/pattern.png", 0, &width, &height));
+    INDUCT_TEST_ASSERT(induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/images/test/pattern.png",
+        strlen(INDUCT_ASSET_DIR "/images/test/pattern.png"), 0, &width, &height));
     INDUCT_TEST_ASSERT_NEAR(width, 8.0, 0.000001);
 
-    INDUCT_TEST_ASSERT(
-        induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/fonts/InductMono-Regular.ttf", 0, &width, &height));
+    INDUCT_TEST_ASSERT(induct_renderer_measure_image(renderer, INDUCT_ASSET_DIR "/fonts/GeistMono.ttf",
+        strlen(INDUCT_ASSET_DIR "/fonts/GeistMono.ttf"), 0, &width, &height));
     INDUCT_TEST_ASSERT_NEAR(width, 2.0, 0.000001);
     INDUCT_TEST_ASSERT_NEAR(height, 4.0, 0.000001);
 
@@ -2156,23 +2092,29 @@ INDUCT_TEST_DEFINE(image_widget_renders)
     induct_renderer_free(renderer);
 }
 
-INDUCT_TEST_DEFINE(font_utf8_decode)
+INDUCT_TEST_DEFINE(font_induct_utf8_decode)
 {
-    uint32_t length = 0;
+    uint32_t codepoint = 0;
+    size_t length = 0;
 
-    INDUCT_TEST_ASSERT_EQ(induct_renderer_decode_utf8("A", &length), 'A');
+    INDUCT_TEST_ASSERT(induct_utf8_decode("A", 1, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 'A');
     INDUCT_TEST_ASSERT_EQ(length, 1);
 
-    INDUCT_TEST_ASSERT_EQ(induct_renderer_decode_utf8("\xC3\xA9", &length), 0xE9);
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xC3\xA9", 2, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0xE9);
     INDUCT_TEST_ASSERT_EQ(length, 2);
 
-    INDUCT_TEST_ASSERT_EQ(induct_renderer_decode_utf8("\xE2\x82\xAC", &length), 0x20AC);
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xE2\x82\xAC", 3, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0x20AC);
     INDUCT_TEST_ASSERT_EQ(length, 3);
 
-    INDUCT_TEST_ASSERT_EQ(induct_renderer_decode_utf8("\xF0\x9F\x98\x80", &length), 0x1F600);
+    INDUCT_TEST_ASSERT(induct_utf8_decode("\xF0\x9F\x98\x80", 4, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0x1F600);
     INDUCT_TEST_ASSERT_EQ(length, 4);
 
-    INDUCT_TEST_ASSERT_EQ(induct_renderer_decode_utf8("\xC3\x28", &length), 0xFFFD);
+    INDUCT_TEST_ASSERT(!induct_utf8_decode("\xC3\x28", 2, &codepoint, &length));
+    INDUCT_TEST_ASSERT_EQ(codepoint, 0xFFFD);
     INDUCT_TEST_ASSERT_EQ(length, 1);
 }
 
@@ -2182,18 +2124,18 @@ INDUCT_TEST_DEFINE(font_without_face)
     INDUCT_TEST_ASSERT(renderer != NULL);
 
     induct_rect_t box;
-    induct_renderer_measure_text(renderer, NULL, 16.0, "text", 4, &box);
+    induct_renderer_measure_text(renderer, NULL, 0, 16.0, 0.0, "text", 4, &box);
     INDUCT_TEST_ASSERT(!INDUCT_RECT_VALID(box));
 
     induct_font_metrics_t metrics;
-    INDUCT_TEST_ASSERT(!induct_renderer_text_metrics(renderer, NULL, 16.0, &metrics));
+    INDUCT_TEST_ASSERT(!induct_renderer_text_metrics(renderer, NULL, 0, 16.0, 0.0, &metrics));
 
     const uint32_t draws = (uint32_t)induct_test_texture_draws();
-    induct_renderer_draw_text(renderer, NULL, 16.0, 0.0, 0.0, "text", 4, INDUCT_PIXEL_WHITE);
+    induct_renderer_draw_text(renderer, NULL, 0, 16.0, 0.0, 0.0, 0.0, "text", 4, INDUCT_PIXEL_WHITE);
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_draws(), draws);
 
     induct_renderer_set_default_font(renderer, "/nonexistent/induct_font.ttf");
-    induct_renderer_measure_text(renderer, NULL, 16.0, "text", 4, &box);
+    induct_renderer_measure_text(renderer, NULL, 0, 16.0, 0.0, "text", 4, &box);
     INDUCT_TEST_ASSERT(!INDUCT_RECT_VALID(box));
 
     induct_renderer_free(renderer);
@@ -2201,48 +2143,105 @@ INDUCT_TEST_DEFINE(font_without_face)
 
 INDUCT_TEST_DEFINE(font_measures_bundled_face)
 {
-    const char* path = INDUCT_ASSET_DIR "/fonts/InductSans-Regular.ttf";
+    const char* path = INDUCT_ASSET_DIR "/fonts/GeistSans.ttf";
 
     induct_renderer_t* renderer = induct_test_renderer_new();
     INDUCT_TEST_ASSERT(renderer != NULL);
 
     induct_renderer_set_default_font(renderer, path);
 
+    const size_t pathLength = strlen(path);
+
     induct_font_metrics_t metrics;
-    INDUCT_TEST_ASSERT(induct_renderer_text_metrics(renderer, NULL, 16.0, &metrics));
+    INDUCT_TEST_ASSERT(induct_renderer_text_metrics(renderer, NULL, 0, 16.0, 0.0, &metrics));
     INDUCT_TEST_ASSERT(metrics.ascent > 0.0);
     INDUCT_TEST_ASSERT(metrics.descent >= 0.0);
 
     induct_rect_t box;
-    induct_renderer_measure_text(renderer, NULL, 16.0, "IIII", 4, &box);
+    induct_renderer_measure_text(renderer, NULL, 0, 16.0, 0.0, "IIII", 4, &box);
     INDUCT_TEST_ASSERT(INDUCT_RECT_VALID(box));
     INDUCT_TEST_ASSERT_NEAR(INDUCT_RECT_HEIGHT(box), metrics.ascent + metrics.descent, 0.000001);
 
     induct_rect_t wide;
-    induct_renderer_measure_text(renderer, NULL, 16.0, "IIIIIIII", 8, &wide);
+    induct_renderer_measure_text(renderer, NULL, 0, 16.0, 0.0, "IIIIIIII", 8, &wide);
     INDUCT_TEST_ASSERT(INDUCT_RECT_WIDTH(wide) > INDUCT_RECT_WIDTH(box));
 
     induct_rect_t overridden;
-    induct_renderer_measure_text(renderer, path, 16.0, "I", 1, &overridden);
+    induct_renderer_measure_text(renderer, path, pathLength, 16.0, 0.0, "I", 1, &overridden);
     INDUCT_TEST_ASSERT(INDUCT_RECT_VALID(overridden));
 
+    const char* monoPath = INDUCT_ASSET_DIR "/fonts/GeistMono.ttf";
     induct_rect_t mono;
-    induct_renderer_measure_text(renderer, INDUCT_ASSET_DIR "/fonts/InductMono-Regular.ttf", 16.0, "iiii", 4, &mono);
+    induct_renderer_measure_text(renderer, monoPath, strlen(monoPath), 16.0, 0.0, "iiii", 4, &mono);
 
     induct_rect_t sans;
-    induct_renderer_measure_text(renderer, NULL, 16.0, "iiii", 4, &sans);
+    induct_renderer_measure_text(renderer, NULL, 0, 16.0, 0.0, "iiii", 4, &sans);
 
     INDUCT_TEST_ASSERT(INDUCT_RECT_WIDTH(mono) > INDUCT_RECT_WIDTH(sans));
 
+    const char* missingPath = INDUCT_ASSET_DIR "/fonts/missing.ttf";
     induct_rect_t missing;
-    induct_renderer_measure_text(renderer, INDUCT_ASSET_DIR "/fonts/missing.ttf", 16.0, "I", 1, &missing);
+    induct_renderer_measure_text(renderer, missingPath, strlen(missingPath), 16.0, 0.0, "I", 1, &missing);
     INDUCT_TEST_ASSERT(!INDUCT_RECT_VALID(missing));
 
-    induct_renderer_draw_text(renderer, NULL, 16.0, 0.0, 0.0, "I", 1, INDUCT_PIXEL_WHITE);
+    induct_renderer_draw_text(renderer, NULL, 0, 16.0, 0.0, 0.0, 0.0, "I", 1, INDUCT_PIXEL_WHITE);
+    INDUCT_TEST_ASSERT(induct_test_texture_creates() > 0);
+    INDUCT_TEST_ASSERT_EQ(induct_test_texture_draws(), 1);
+
+    const int32_t renders = induct_test_texture_creates();
+    induct_renderer_draw_text(renderer, NULL, 0, 16.0, 700.0, 0.0, 0.0, "I", 1, INDUCT_PIXEL_WHITE);
+    INDUCT_TEST_ASSERT(induct_test_texture_creates() > renders);
+
+    induct_renderer_set_default_font_weight(renderer, 200.0);
+    INDUCT_TEST_ASSERT(induct_renderer_text_metrics(renderer, NULL, 0, 16.0, 0.0, &metrics));
+
+    induct_renderer_free(renderer);
+    INDUCT_TEST_ASSERT_EQ(induct_test_texture_destroys(), induct_test_texture_creates());
+}
+
+INDUCT_TEST_DEFINE(font_measures_lucide_icon)
+{
+    const char* path = INDUCT_ASSET_DIR "/fonts/lucide.ttf";
+    const char* glyph = "\xEE\x81\xAC"; // Lucide check, U+E06C
+
+    induct_renderer_t* renderer = induct_test_renderer_new();
+    INDUCT_TEST_ASSERT(renderer != NULL);
+
+    const size_t pathLength = strlen(path);
+
+    induct_font_metrics_t metrics;
+    INDUCT_TEST_ASSERT(induct_renderer_text_metrics(renderer, path, pathLength, 16.0, 0.0, &metrics));
+    INDUCT_TEST_ASSERT_NEAR(metrics.ascent + metrics.descent, 16.0, 0.000001);
+
+    induct_rect_t box;
+    induct_renderer_measure_text(renderer, path, pathLength, 16.0, 0.0, glyph, 3, &box);
+    INDUCT_TEST_ASSERT(INDUCT_RECT_VALID(box));
+    INDUCT_TEST_ASSERT(INDUCT_RECT_WIDTH(box) > 0.0);
+    INDUCT_TEST_ASSERT_NEAR(INDUCT_RECT_HEIGHT(box), metrics.ascent + metrics.descent, 0.000001);
+
+    induct_renderer_draw_text(renderer, path, pathLength, 16.0, 0.0, 0.0, 0.0, glyph, 3, INDUCT_PIXEL_WHITE);
     INDUCT_TEST_ASSERT(induct_test_texture_creates() > 0);
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_draws(), 1);
 
     induct_renderer_free(renderer);
     INDUCT_TEST_ASSERT_EQ(induct_test_texture_destroys(), induct_test_texture_creates());
+}
+
+INDUCT_TEST_DEFINE(renderer_read_texture)
+{
+    induct_renderer_t* renderer = induct_test_renderer_new();
+    INDUCT_TEST_ASSERT(renderer != NULL);
+
+    const induct_texture_t texture = induct_renderer_create_texture(renderer, 4, 4, NULL);
+    INDUCT_TEST_ASSERT(texture != INDUCT_TEXTURE_INVALID);
+
+    induct_pixel_t pixel = INDUCT_PIXEL_TRANSPARENT;
+    induct_renderer_read_texture(renderer, texture, INDUCT_RECT(0, 0, 4, 4), &pixel);
+    INDUCT_TEST_ASSERT_EQ(induct_test_texture_reads(), 1);
+    INDUCT_TEST_ASSERT_EQ(pixel.r, 255);
+    INDUCT_TEST_ASSERT_EQ(pixel.a, 128);
+
+    induct_renderer_destroy_texture(renderer, texture);
+    induct_renderer_free(renderer);
 }
 #endif

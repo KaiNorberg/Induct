@@ -1,172 +1,169 @@
-(def induct (import "style/default.rdt"))
+(def induct (import "induct/induct.rdt"))
+(def default-ui (induct (import "induct/themes/default.rdt")))
+(def dark-ui (induct (import "induct/themes/dark.rdt")))
+(def light-ui (induct (import "induct/themes/light.rdt")))
 
-(def config (merge induct.default-config (
-    ("surface"  "window")
-    ("renderer" "software")
-    ("title"    "Gallery")
-    ("width"    560)
-    ("height"   600)
-    ("font"     "assets/fonts/InductSans-Regular.ttf")
+(def config (merge default-ui.default-config (
+    ("title" "Gallery")
+    ("decorations" "none")
+    ("width" 760)
+    ("height" 950)
+    ("min-width" 760)
 )))
 
-(def state ())
-
-(def icon (lambda (id path tint *props)
-    (merge
-        (list
-            ("id"            id)
-            ("image"         path)
-            ("image-fit"     "contain")
-            ("image-tint"    tint)
-            ("width"         44)
-            ("height"        44)
-            ("padding"       (list 6 6 6 6))
-            ("background"    induct.base01)
-            ("border-radius" (list 8 8 8 8))
-        )
-        props
-    )
-))
-
-(def section (lambda (id label)
-    (induct.text
-        ("id"        id)
-        ("content"   label)
-        ("font-size" 16)
-        ("color"     induct.base04)
-        ("background" induct.base00)
-        ("padding"   (list 16 6 16 6))
-    )
-))
-
-(def fit-cell (lambda (id label fit)
-    (induct.vstack
-        (induct.text
-            ("id"        (concat id "-label"))
-            ("content"   label)
-            ("font-size" 14)
-            ("color"     induct.base04)
-            ("background" induct.base00)
-        )
-        (list
-            ("id"            id)
-            ("image"         "assets/images/test/gradient.png")
-            ("image-fit"     fit)
-            ("width"         120)
-            ("height"        88)
-            ("background"    induct.base01)
-            ("border-radius" (list 8 8 8 8))
-            ("border-width"  (list 1 1 1 1))
-            ("border-color"  (list induct.base03 induct.base03 induct.base03 induct.base03))
-        )
-    )
+(def inital-state (list
+    ("dark" true)
+    ("clicks" 0)
+    ("name" "")
+    ("email" "")
+    ("notify" true)
+    ("motion" true)
 ))
 
 (def view (lambda (state)
-    (merge
-        (induct.vstack
-        (induct.text
-            ("id"         "header")
-            ("content"    "Images and fonts")
-            ("font-size"  26)
-            ("background" induct.base01)
-            ("padding"    (list 16 12 16 12))
+    (def ui (if state.dark dark-ui light-ui))
+    (def theme ui.theme)
+
+    (def buttons-card (ui.card
+        (ui.text ("content" "Buttons") ("color" theme.text-muted) ("font-size" theme.text-sm))
+        (ui.row ("column-gap" theme.space-2) ("align-items" "center")
+            (ui.button state ("id" "btn-default") ("content" "Default"))
+            (ui.button state ("id" "btn-primary") ("variant" "primary") ("content" "Primary"))
+            (ui.button state ("id" "btn-ghost") ("variant" "ghost") ("content" "Ghost"))
+            (ui.button state ("id" "btn-danger") ("variant" "danger") ("content" "Danger"))
+            (ui.button state ("id" "btn-disabled") ("content" "Disabled") ("disabled" true))
         )
-        (section "icons-label" "Tinted icons, drawn as white glyphs multiplied by the tint")
-        (merge
-            (induct.hstack
-                (icon "icon-check" "assets/images/icons/check.png" induct.base0B)
-                (icon "icon-cross" "assets/images/icons/cross.png" induct.base08)
-                (icon "icon-plus"  "assets/images/icons/plus.png"  induct.base0D)
-                (icon "icon-minus" "assets/images/icons/minus.png" induct.base0A)
-                (icon "icon-dot"   "assets/images/icons/dot.png"   induct.base0E)
-            )
-            (list
-                ("id"         "icons-row")
-                ("align-items" "center")
-                ("column-gap"  12)
-                ("padding"    (list 16 0 16 0))
+        (ui.row ("column-gap" theme.space-2) ("align-items" "center")
+            (ui.button state ("id" "btn-sm") ("size" "sm") ("content" "Small"))
+            (ui.button state ("id" "btn-md") ("size" "md") ("content" "Medium"))
+            (ui.button state ("id" "btn-lg") ("size" "lg") ("content" "Large"))
+            (ui.button state
+                ("id" "btn-clicks")
+                ("variant" "primary")
+                ("content" (concat "Clicks: " (string state.clicks)))
+                ("on-activate" (lambda (state) (assoc-in state "clicks" (+ state.clicks 1))))
             )
         )
-        (section "fits-label" "Fit rules applied to the same 64x64 image")
-        (merge
-            (induct.hstack
-                (fit-cell "fit-fill"    "fill"    "fill")
-                (fit-cell "fit-contain" "contain" "contain")
-                (fit-cell "fit-cover"   "cover"   "cover")
-                (fit-cell "fit-none"    "none"    "none")
+        (ui.row ("column-gap" theme.space-2) ("align-items" "center")
+            (ui.icon-button state ("id" "ib-default") ("icon" "plus"))
+            (ui.icon-button state ("id" "ib-primary") ("variant" "primary") ("icon" "check"))
+            (ui.icon-button state ("id" "ib-ghost") ("variant" "ghost") ("icon" "chevron-down"))
+            (ui.icon-button state ("id" "ib-danger") ("variant" "danger") ("icon" "x"))
+            (ui.icon-button state ("id" "ib-disabled") ("icon" "minus") ("disabled" true))
+        )
+    ))
+
+    (def inputs-card (ui.card
+        (ui.text ("content" "Inputs") ("color" theme.text-muted) ("font-size" theme.text-sm))
+        (ui.text-field state
+            ("id" "field-name")
+            ("field" "name")
+            ("placeholder" "Username")
+            ("on-submit" (lambda (state value) (println! state value)))
+        )
+        (ui.text-field state
+            ("id" "field-email")
+            ("field" "email")
+            ("placeholder" "you@example.com")
+        )
+        (ui.text-field state
+            ("id" "field-disabled")
+            ("placeholder" "Disabled field")
+            ("disabled" true)
+        )
+        (ui.row ("column-gap" theme.space-4) ("align-items" "center")
+            (ui.checkbox state
+                ("id" "check-notify")
+                ("label" "Notifications")
+                ("field" "notify")
             )
-            (list
-                ("id"      "fits-row")
-                ("column-gap" 12)
-                ("padding" (list 16 8 16 8))
+            (ui.checkbox state
+                ("id" "check-off")
+                ("label" "Unchecked")
+                ("checked" false)
+            )
+            (ui.checkbox state
+                ("id" "check-disabled")
+                ("label" "Disabled")
+                ("checked" true)
+                ("disabled" true)
             )
         )
-        (section "fonts-label" "The font property overrides the default font per widget")
-        (merge
-            (induct.hstack
-                (induct.text
-                    ("id"        "font-sans")
-                    ("content"   "Induct Sans 20")
-                    ("font-size" 20)
-                    ("background" induct.base01)
-                    ("padding"   (list 12 8 12 8))
-                )
-                (induct.text
-                    ("id"        "font-mono")
-                    ("content"   "induct_mono(42)")
-                    ("font"      "assets/fonts/InductMono-Regular.ttf")
-                    ("font-size" 20)
-                    ("background" induct.base01)
-                    ("padding"   (list 12 8 12 8))
-                )
+        (ui.row ("column-gap" theme.space-4) ("align-items" "center")
+            (ui.switch state
+                ("id" "switch-theme")
+                ("label" "Dark theme")
+                ("field" "dark")
             )
-            (list
-                ("id"      "fonts-row")
-                ("column-gap" 12)
-                ("padding" (list 16 8 16 8))
+            (ui.switch state
+                ("id" "switch-motion")
+                ("label" "Animations")
+                ("field" "motion")
+            )
+            (ui.switch state
+                ("id" "switch-disabled")
+                ("label" "Disabled")
+                ("checked" true)
+                ("disabled" true)
             )
         )
-        (section "cursors-label" "Cursor keywords, shown while hovering")
-        (merge
-            (induct.hstack
-                (icon "cursor-pointer" "assets/images/icons/check.png" induct.base0B
-                    ("cursor" "pointer"))
-                (icon "cursor-not-allowed" "assets/images/icons/cross.png" induct.base08
-                    ("cursor" "not-allowed"))
-                (icon "cursor-wait" "assets/images/icons/dot.png" induct.base0A
-                    ("cursor" "wait"))
-                (icon "cursor-image" "assets/images/icons/plus.png" induct.base0D
-                    ("cursor-image"   "assets/images/icons/cross.png")
-                    ("cursor-hotspot" (list 16 16))
-                    ("cursor"         "pointer"))
+    ))
+
+    (def visuals-card (ui.card
+        (ui.text ("content" "Icons") ("color" theme.text-muted) ("font-size" theme.text-sm))
+        (ui.row ("column-gap" theme.space-3) ("align-items" "center")
+            (ui.icon ("icon" "check") ("color" theme.success))
+            (ui.icon ("icon" "x") ("color" theme.danger))
+            (ui.icon ("icon" "plus"))
+            (ui.icon ("icon" "minus"))
+            (ui.icon ("icon" "dot"))
+            (ui.icon ("icon" "chevron-up"))
+            (ui.icon ("icon" "chevron-down"))
+            (ui.icon ("icon" "chevron-left"))
+            (ui.icon ("icon" "chevron-right"))
+            (ui.icon ("icon" "circle"))
+            (ui.icon ("icon" "square"))
+        )
+        (ui.text ("content" "Typography: 26 / 20 / 16 / 14 / 12") ("font-size" theme.text-2xl) ("color" theme.text-bright))
+        (ui.text ("content" "Fourteen pixels.") ("font-size" theme.text-md))
+        (ui.text ("content" "Twelve pixels.") ("font-size" theme.text-sm) ("color" theme.text-muted))
+    ))
+
+    (def speed (if state.motion none 0))
+    (def feedback-card (ui.card
+        (ui.text ("content" "Feedback") ("color" theme.text-muted) ("font-size" theme.text-sm))
+        (ui.row ("column-gap" theme.space-4) ("align-items" "center")
+            (ui.spinner ("size" 24) ("speed" speed))
+            (ui.spinner ("size" 32) ("speed" speed) ("color" theme.text-muted))
+            (ui.spinner ("size" 40) ("speed" speed))
+            (ui.spacer)
+            (ui.button state
+                ("id" "btn-reset")
+                ("variant" "ghost")
+                ("content" "Reset")
+                ("on-activate" (lambda (state) inital-state))
             )
-            (list
-                ("id"          "cursors-row")
-                ("align-items" "center")
-                ("column-gap"  12)
-                ("padding"     (list 16 0 16 0))
+        )
+        (ui.divider)
+    ))
+
+    (ui.window state
+        ("title" config.title)
+        (ui.column
+            ("padding" theme.space-5)
+            ("row-gap" theme.space-4)
+            (ui.row ("align-items" "center") ("column-gap" theme.space-3)
+                (ui.icon ("icon" "dot") ("size" "lg") ("color" theme.accent))
+                (ui.text ("content" "Induct Widget Library") ("font-size" theme.text-2xl) ("color" theme.text-bright))
+                (ui.spacer)
+                (ui.text ("content" "dark / light") ("color" theme.text-muted) ("font-size" theme.text-sm))
             )
-        )
-        (list
-            ("id"            "banner")
-            ("image"         "assets/images/test/gradient.png")
-            ("image-fit"     "cover")
-            ("image-tint"    0xFF_60_60_60)
-            ("content"       "Text drawn over an image")
-            ("color"         induct.base07)
-            ("font-size"     22)
-            ("align-items"   "center")
-            ("justify-content" "center")
-            ("flex-grow"     1)
-            ("margin"        (list 16 8 16 16))
-            ("border-radius" (list 12 12 12 12))
-        )
-        )
-        (list
-            ("background" induct.base00)
+            buttons-card
+            inputs-card
+            visuals-card
+            feedback-card
         )
     )
 ))
 
-(induct.app config state view)
+(default-ui.app config inital-state view)

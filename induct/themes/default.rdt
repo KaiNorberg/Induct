@@ -1,0 +1,3 @@
+// Default theme selector.
+
+(import "induct/themes/dark.rdt")
