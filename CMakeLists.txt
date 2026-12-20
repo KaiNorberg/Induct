@@ -1,4 +1,12 @@
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.25)
+
+if(NOT APPLE AND NOT DEFINED CMAKE_C_COMPILER AND NOT DEFINED ENV{CC})
+    find_program(INDUCT_CLANG clang)
+    if(INDUCT_CLANG)
+        set(CMAKE_C_COMPILER "${INDUCT_CLANG}" CACHE FILEPATH "C compiler")
+    endif()
+endif()
+
 project(induct VERSION 4.0.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
@@ -10,21 +18,20 @@ include(CMakePackageConfigHelpers)
 find_package(Git QUIET)
 if(GIT_FOUND)
     execute_process(
-        COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+        COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         OUTPUT_VARIABLE INDUCT_GIT_HASH
         ERROR_QUIET
         OUTPUT_STRIP_TRAILING_WHITESPACE
     )
 endif()
-
 if(NOT INDUCT_GIT_HASH)
     set(INDUCT_GIT_HASH "unknown")
 endif()
 
 include(CheckIPOSupported)
-check_ipo_supported(RESULT ipo_supported OUTPUT error)
-if(ipo_supported)
+check_ipo_supported(RESULT INDUCT_IPO_SUPPORTED OUTPUT INDUCT_IPO_ERROR)
+if(INDUCT_IPO_SUPPORTED)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
 endif()
 
@@ -43,6 +50,9 @@ set(INDUCT_SOURCES
     src/widget.c
     src/view.c
 )
+
+option(INDUCT_USE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+option(INDUCT_BUILD_TESTS "Compile the induct test suite into the module" OFF)
 
 add_library(induct SHARED ${INDUCT_SOURCES})
 
@@ -83,23 +93,39 @@ if(NOT WIN32)
     target_link_libraries(induct PRIVATE m)
 endif()
 
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-
-option(INDUCT_USE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 if(INDUCT_USE_SANITIZERS AND NOT WIN32)
-    target_compile_options(induct PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(induct PRIVATE -fsanitize=address,undefined)
+    target_compile_options(induct PRIVATE
+        -fsanitize=address,undefined
+        -fno-omit-frame-pointer
+    )
+    target_link_options(induct PRIVATE
+        -fsanitize=address,undefined
+    )
 endif()
 
-option(INDUCT_BUILD_TESTS "Compile the induct test suite into the module" OFF)
 if(INDUCT_BUILD_TESTS)
-    target_compile_definitions(induct PRIVATE INDUCT_TESTING
+    target_compile_definitions(induct PRIVATE
+        INDUCT_TESTING
         INDUCT_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
     )
 endif()
 
 if(NOT WIN32)
-    target_compile_options(induct PRIVATE -Wall -Wextra -Werror -Wno-uninitialized)
+    set(INDUCT_WARNING_FLAGS
+        -Wall
+        -Wextra
+        -Werror
+        -Wno-uninitialized
+        -Wno-unused
+        -Wno-unused-parameter
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+        list(APPEND INDUCT_WARNING_FLAGS
+            -Wno-initializer-overrides
+            -Wno-unused-command-line-argument
+        )
+    endif()
+    target_compile_options(induct PRIVATE ${INDUCT_WARNING_FLAGS})
 endif()
 
 install(TARGETS induct
@@ -158,15 +184,17 @@ set(CPACK_SOURCE_GENERATOR "TGZ")
 set(CPACK_SOURCE_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-source")
 set(CPACK_SOURCE_IGNORE_FILES
     "/build/"
-    "/tests/build/"
+    "/build-debug/"
+    "/build-testing/"
+    "/build-fuzzing/"
     "/.git/"
     "/.vscode/"
+    "/.zed/"
     "/.cache/"
     "/temp/"
     "/meta/docs/"
     "\\\\.bak$"
     "\\\\.zst$"
-    "/BENCHMARKS.md"
 )
 
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Kai Norberg")

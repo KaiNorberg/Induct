@@ -14,7 +14,7 @@
 //   on-key-down  Optional low-level key handler; runs after built-in editing when editable.
 //                Printable text is delivered through the built-in on-text-input handler.
 
-(def native (import "build/induct.rdt.so"))
+(def native (import "induct.rdt.so"))
 (def helpers (import "induct/helpers.rdt"))
 
 (def key-backspace (native.key-code "backspace"))

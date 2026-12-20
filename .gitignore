@@ -55,6 +55,10 @@ dkms.conf
 *.dwo
 
 # Other
-build/
 .cache
 meta/docs
+
+# CMake preset build directories
+build/
+build-debug/
+build-testing/

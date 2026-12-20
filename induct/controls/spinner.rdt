@@ -5,7 +5,7 @@
 //   speed The speed of the animation. Defaults to 1.2.
 //   thickness The width of the arc stroke. Defaults to one twelfth of the spinner size.
 
-(def native (import "build/induct.rdt.so"))
+(def native (import "induct.rdt.so"))
 (def helpers (import "induct/helpers.rdt"))
 
 (def spinner (lambda (theme props)

@@ -100,8 +100,6 @@ static inline induct_pixel_t induct_pixel_lerp(induct_pixel_t p1, induct_pixel_t
 /**
  * @brief Blend two straight-alpha pixels in linear space.
  *
- * Source-over compositing is alpha-correct for both opaque and transparent destinations.
- *
  * @param dest The destination pixel.
  * @param src The source pixel.
  * @return The blended pixel.

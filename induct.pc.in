@@ -4,7 +4,7 @@ libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
 includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 
 Name: Induct
-Description:
+Description: A declarative GUI library for Reduct
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -linduct
 Libs.private: -lm

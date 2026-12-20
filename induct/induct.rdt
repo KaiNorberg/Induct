@@ -33,7 +33,7 @@
 //
 // See `default-config` for default values.
 
-(def native (import "build/induct.rdt.so"))
+(def native (import "induct.rdt.so"))
 (def helpers (import "induct/helpers.rdt"))
 (def layout (import "induct/containers/layout.rdt"))
 
